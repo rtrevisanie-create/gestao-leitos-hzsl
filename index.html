@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestão de Leitos HZSL — NIR</title>
+  <!-- PWA Manifest & Android Theme -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1e3a8a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Leitos HZSL" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            hzsl: {
+              navy: '#0f172a',
+              blue: '#1e3a8a',
+              med: '#2563eb',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+  <style>
+    /* Custom scrollbar for clean clinical tables */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .dark ::-webkit-scrollbar-thumb { background: #334155; }
+
+    /* Smooth tab transitions */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn 0.2s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Print styles for Passagem de Plantão (A4) */
+    @media print {
+      body { background: #fff !important; color: #000 !important; font-size: 9px !important; }
+      header, nav, .no-print, #toastContainer, .modal-backdrop { display: none !important; }
+      #tab-plantao { display: block !important; }
+      .print-table { width: 100%; border-collapse: collapse; }
+      .print-table th, .print-table td { border: 1px solid #94a3b8 !important; padding: 3px 4px !important; font-size: 8.5px !important; color: #000 !important; }
+      .print-table th { background: #0f172a !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .print-card { border: 1px solid #cbd5e1 !important; box-shadow: none !important; }
+      @page { size: A4 landscape; margin: 8mm; }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+  <!-- ===================== HEADER INSTITUCIONAL ===================== -->
+  <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 shadow-sm no-print">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-800 text-white flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
+          <i data-lucide="hospital" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+              Gestão de Leitos HZSL
+            </h1>
+            <span id="saveIndicator" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
+              <i data-lucide="check-circle-2" class="w-3 h-3"></i>
+              <span>Salvo automaticamente</span>
+            </span>
+          </div>
+          <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
+            Núcleo Interno de Regulação (NIR) • Hospital Dr. Eulalino Ignácio de Andrade • <span id="headerRefDate"></span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Top Actions -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnDarkMode" onclick="toggleDarkMode()" title="Alternar Modo Noturno"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+          <i data-lucide="moon" class="w-3.5 h-3.5 dark:hidden"></i>
+          <i data-lucide="sun" class="w-3.5 h-3.5 hidden dark:inline"></i>
+          <span class="hidden sm:inline">Modo Noturno</span>
+        </button>
+
+        <button onclick="switchTab('plantao')"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+          <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">Passagem de Plantão</span>
+        </button>
+
+        <button onclick="exportBackupJSON()"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+          <i data-lucide="save" class="w-3.5 h-3.5"></i>
+          <span class="hidden md:inline">Backup JSON</span>
+        </button>
+
+        <button onclick="openBedModal(null, true)"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm shadow-blue-600/20 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>Novo Leito Extra / Admitir</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-[1600px] mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-slate-100 dark:border-slate-800/80">
+      <button data-tab="painel" onclick="switchTab('painel')" class="nav-tab flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-blue-600 text-blue-600 dark:text-blue-400 whitespace-nowrap transition">
+        <i data-lucide="layout-grid" class="w-4 h-4"></i>
+        <span>Painel de Leitos (<span id="tabCountTotal">86</span>)</span>
+      </button>
+      <button data-tab="executivo" onclick="switchTab('executivo')" class="nav-tab flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition">
+        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+        <span>Painel Executivo</span>
+      </button>
+      <button data-tab="prioridades" onclick="switchTab('prioridades')" class="nav-tab flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition">
+        <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+        <span>Fila de Prioridades</span>
+        <span id="tabCountAlerts" class="ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300">0</span>
+      </button>
+      <button data-tab="plantao" onclick="switchTab('plantao')" class="nav-tab flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition">
+        <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+        <span>Passagem de Plantão (A4)</span>
+      </button>
+      <button data-tab="config" onclick="switchTab('config')" class="nav-tab flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition">
+        <i data-lucide="settings" class="w-4 h-4"></i>
+        <span>Configurações & TMP/CID</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- ===================== MAIN CONTENT ===================== -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- ==================== TAB 1: PAINEL DE LEITOS (NIR) ==================== -->
+    <section id="tab-painel" class="tab-panel active space-y-4">
+      <!-- Primary KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Taxa de Ocupação -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Taxa de Ocupação</span>
+            <i data-lucide="activity" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpiOccRate" class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">0%</span>
+            <span id="kpiOccDetail" class="text-xs text-slate-500 dark:text-slate-400">0/83 ativos</span>
+          </div>
+          <div class="mt-2.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full h-2 overflow-hidden">
+            <div id="kpiOccBar" class="h-2 rounded-full bg-blue-600 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between text-[11px]">
+            <span class="text-slate-500 dark:text-slate-400">Meta NIR: ≤ 85,0%</span>
+            <span id="kpiExtraBadge" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-semibold">+0 extras</span>
+          </div>
+        </div>
+
+        <!-- Leitos Disponíveis -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Leitos Disponíveis</span>
+            <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpiFreeTotal" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">0</span>
+            <span id="kpiFreeBreakdown" class="text-xs text-slate-500 dark:text-slate-400">Clín: 0 • Ped: 0 • Psiq: 0</span>
+          </div>
+          <p class="mt-3 text-[11px] text-slate-500 dark:text-slate-400">Prontos para admissão imediata</p>
+        </div>
+
+        <!-- Alertas Clínicos -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Alertas Clínicos</span>
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500"></i>
+          </div>
+          <div class="flex items-center gap-4 mt-0.5">
+            <div class="flex items-baseline gap-1.5">
+              <span id="kpiAlert30" class="text-2xl sm:text-3xl font-extrabold text-rose-600 dark:text-rose-400">0</span>
+              <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">&gt;30d</span>
+            </div>
+            <div class="flex items-baseline gap-1.5">
+              <span id="kpiAlert15" class="text-2xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400">0</span>
+              <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">&gt;15d</span>
+            </div>
+          </div>
+          <p class="mt-2.5 text-[11px] text-slate-500 dark:text-slate-400">Permanência prolongada no NIR</p>
+        </div>
+
+        <!-- Tempo Médio (LOS) -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tempo Médio (Dias Int.)</span>
+            <i data-lucide="clock" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span id="kpiLosGeneral" class="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white">0,0</span>
+            <span class="text-xs text-slate-500 dark:text-slate-400">dias</span>
+          </div>
+          <p class="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
+            Sem casos sociais: <strong id="kpiLosNoSocial" class="text-slate-700 dark:text-slate-200">0,0 d</strong>
+          </p>
+        </div>
+      </div>
+
+      <!-- Secondary KPI Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white dark:bg-slate-900 rounded-xl px-4 py-3 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Fugulin (Alta Dep. / Paliat.)</p>
+            <p id="kpiFugulin" class="text-sm font-bold text-slate-900 dark:text-white mt-0.5">0 Alta Dep. • 0 Paliat.</p>
+          </div>
+          <i data-lucide="heart-pulse" class="w-5 h-5 text-pink-500"></i>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl px-4 py-3 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">CCIH (Isolamentos / Swab)</p>
+            <p id="kpiCcih" class="text-sm font-bold text-amber-600 dark:text-amber-400 mt-0.5">0 Isol. • 0 Swab</p>
+          </div>
+          <i data-lucide="shield-alert" class="w-5 h-5 text-amber-500"></i>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl px-4 py-3 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Regulação (CRL / Social)</p>
+            <p id="kpiCrl" class="text-sm font-bold text-indigo-600 dark:text-indigo-400 mt-0.5">0 em regulação • 0 social</p>
+          </div>
+          <i data-lucide="arrow-left-right" class="w-5 h-5 text-indigo-500"></i>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-xl px-4 py-3 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Movimentação 24h</p>
+            <p id="kpiMov24h" class="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">0 Adm • 0 Transf. • 0 Altas</p>
+          </div>
+          <i data-lucide="repeat" class="w-5 h-5 text-emerald-500"></i>
+        </div>
+      </div>
+
+      <!-- Filter Bar & Table Container -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <!-- Filters -->
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <!-- Search -->
+            <div class="relative w-full lg:w-72">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="filterSearch" type="text" oninput="renderBedTable()" placeholder="Buscar leito, ID, CID ou pendência..."
+                class="w-full pl-9 pr-3 py-2 rounded-lg text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+
+            <!-- Ala Buttons -->
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+              <button data-ala="TODOS" onclick="setAlaFilter('TODOS')" class="ala-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white whitespace-nowrap transition">TODOS</button>
+              <button data-ala="A" onclick="setAlaFilter('A')" class="ala-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition">ALA A</button>
+              <button data-ala="B" onclick="setAlaFilter('B')" class="ala-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition">ALA B</button>
+              <button data-ala="D" onclick="setAlaFilter('D')" class="ala-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition">ALA D</button>
+              <button data-ala="LC" onclick="setAlaFilter('LC')" class="ala-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition">LC</button>
+              <button data-ala="E" onclick="setAlaFilter('E')" class="ala-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition">PSIQ / E</button>
+              <button data-ala="PED" onclick="setAlaFilter('PED')" class="ala-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition">PEDIÁTRICO</button>
+              <button data-ala="EXTRA" onclick="setAlaFilter('EXTRA')" class="ala-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition">EXTRA</button>
+            </div>
+          </div>
+
+          <!-- Dropdown Filters -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            <select id="filterStatus" onchange="renderBedTable()" class="px-2.5 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              <option value="TODOS">Status: Todos</option>
+              <option value="OCUPADO">Ocupado</option>
+              <option value="LIVRE">Livre</option>
+              <option value="BLOQUEADO">Bloqueado</option>
+            </select>
+            <select id="filterAlert" onchange="renderBedTable()" class="px-2.5 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              <option value="TODOS">Alertas: Todos</option>
+              <option value="30">Urgente (&gt;30 dias)</option>
+              <option value="15">Atenção (&gt;15 dias)</option>
+              <option value="SOCIAL">Caso Social</option>
+            </select>
+            <select id="filterFugulin" onchange="renderBedTable()" class="px-2.5 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              <option value="TODOS">Fugulin: Todos</option>
+              <option value="Mínimos">Mínimos</option>
+              <option value="Intermediários">Intermediários</option>
+              <option value="Alta Dependência">Alta Dependência</option>
+              <option value="Alta Dependência / Cuidados Paliativos">Cuidados Paliativos</option>
+            </select>
+            <select id="filterCcih" onchange="renderBedTable()" class="px-2.5 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              <option value="TODOS">CCIH: Todos</option>
+              <option value="ISOL">Com Isolamento</option>
+              <option value="SWAB">Com Swab</option>
+            </select>
+            <select id="filterCrl" onchange="renderBedTable()" class="px-2.5 py-1.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+              <option value="TODOS">CRL: Todos</option>
+              <option value="SIM">Em Regulação CRL</option>
+              <option value="NAO">Sem CRL</option>
+            </select>
+            <button onclick="resetFilters()" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition">
+              Limpar Filtros
+            </button>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-x-auto max-h-[600px]">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 z-10 bg-slate-50 dark:bg-slate-800/95 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+              <tr>
+                <th class="py-3 px-4">Leito</th>
+                <th class="py-3 px-3">Status</th>
+                <th class="py-3 px-3">Paciente (ID / Perfil)</th>
+                <th class="py-3 px-3">DIH / Dias</th>
+                <th class="py-3 px-3">CID / Diagnóstico</th>
+                <th class="py-3 px-3">Fugulin / CCIH</th>
+                <th class="py-3 px-3">Pendência / CRL</th>
+                <th class="py-3 px-3">DPA</th>
+                <th class="py-3 px-4 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody id="bedTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+        <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+          <span id="tableShowingText">Exibindo 0 leitos</span>
+          <span>Clique em <strong>Editar</strong>, <strong>Transferir</strong> ou <strong>Alta</strong> para atualizar e salvar automaticamente.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: PAINEL EXECUTIVO (ANALYTICS) ==================== -->
+    <section id="tab-executivo" class="tab-panel space-y-5">
+      <!-- Executive Filter Bar -->
+      <div class="bg-slate-900 text-white rounded-2xl p-5 shadow-md flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-extrabold tracking-tight flex items-center gap-2">
+            <i data-lucide="bar-chart-2" class="w-5 h-5 text-blue-400"></i>
+            Painel Executivo Interativo • Gestão Hospitalar & Regulação NIR
+          </h2>
+          <p class="text-xs text-slate-300 mt-1">
+            Monitoramento Estratégico em Tempo Real • Censo Clínico, Taxa de Ocupação e Estratificação Diagnóstica
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <select id="execFilterSpec" onchange="renderExecutiveDashboard()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700 text-white">
+            <option value="TODOS">Todas as Especialidades</option>
+            <option value="Clínico">Leitos Clínicos</option>
+            <option value="Pediátrico">Leitos Pediátricos</option>
+            <option value="Psiquiátrico">Leitos Psiquiátricos</option>
+            <option value="Extra">Leitos Virtuais (Extras)</option>
+          </select>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold bg-slate-800 border border-slate-700 px-3 py-2 rounded-lg cursor-pointer select-none">
+            <input type="checkbox" id="execHideSocial" onchange="renderExecutiveDashboard()" class="rounded text-blue-500 focus:ring-blue-500" />
+            <span>Ocultar Casos Sociais</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Executive KPIs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 border-t-4 border-t-blue-600 shadow-sm">
+          <p class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Total de Pacientes</p>
+          <p id="execKpiPatients" class="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">0</p>
+          <p id="execKpiPatientsSub" class="text-[11px] text-slate-500 mt-1">Censo ativo</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 border-t-4 border-t-emerald-500 shadow-sm">
+          <p class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Taxa de Ocupação</p>
+          <p id="execKpiOcc" class="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">0%</p>
+          <p id="execKpiOccSub" class="text-[11px] text-slate-500 mt-1">Meta: ≤ 85,0%</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 border-t-4 border-t-indigo-500 shadow-sm">
+          <p class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Tempo Médio Internação</p>
+          <p id="execKpiLos" class="text-3xl font-extrabold text-slate-900 dark:text-white mt-1">0,0 d</p>
+          <p id="execKpiLosSub" class="text-[11px] text-slate-500 mt-1">Geral vs Sem Social</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 border-t-4 border-t-rose-500 shadow-sm">
+          <p class="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">Alertas Críticos & NIR</p>
+          <p id="execKpiAlerts" class="text-3xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">0</p>
+          <p id="execKpiAlertsSub" class="text-[11px] text-slate-500 mt-1">&gt;30d e &gt;15d</p>
+        </div>
+      </div>
+
+      <!-- Capacity Table + Historical Trend Chart -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <div class="xl:col-span-5 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 bg-slate-900 text-white text-xs font-bold flex items-center gap-2">
+            <i data-lucide="building-2" class="w-4 h-4 text-blue-400"></i>
+            Capacidade Instalada & Ocupação por Especialidade
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th class="py-2.5 px-3">Tipo de Leito</th>
+                  <th class="py-2.5 px-2 text-center">Cap.</th>
+                  <th class="py-2.5 px-2 text-center">Ocup.</th>
+                  <th class="py-2.5 px-2 text-center">Livres</th>
+                  <th class="py-2.5 px-2 text-center">Taxa</th>
+                  <th class="py-2.5 px-3">Status</th>
+                </tr>
+              </thead>
+              <tbody id="execCapacityTable" class="divide-y divide-slate-100 dark:divide-slate-800">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="xl:col-span-7 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 bg-slate-900 text-white text-xs font-bold flex items-center gap-2">
+            <i data-lucide="trending-up" class="w-4 h-4 text-emerald-400"></i>
+            Tendência Histórica da Taxa de Ocupação Diária (Meta 85%)
+          </div>
+          <div class="p-4 h-64">
+            <canvas id="chartTrend"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grouped Bar Charts -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+          <h3 class="text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-3">Capacidade Instalada vs. Ocupados</h3>
+          <div class="h-60">
+            <canvas id="chartCapVsOcc"></canvas>
+          </div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4">
+          <h3 class="text-xs font-bold uppercase text-slate-600 dark:text-slate-300 mb-3">Taxa de Ocupação vs. Meta (85%) por Especialidade</h3>
+          <div class="h-60">
+            <canvas id="chartRateVsMeta"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Diagnostic Stratification -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 bg-slate-900 text-white text-xs font-bold flex items-center gap-2">
+          <i data-lucide="stethoscope" class="w-4 h-4 text-cyan-400"></i>
+          Painel de Estratificação Diagnóstica • DX Primário (NIR)
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 p-4">
+          <div class="lg:col-span-5 overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                <tr>
+                  <th class="py-2 px-3">Diagnóstico / Grupo</th>
+                  <th class="py-2 px-2 text-center">Casos</th>
+                  <th class="py-2 px-2 text-center">% Total</th>
+                  <th class="py-2 px-3">Prevalência</th>
+                </tr>
+              </thead>
+              <tbody id="execDxTable" class="divide-y divide-slate-100 dark:divide-slate-800">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+          <div class="lg:col-span-7 h-72">
+            <canvas id="chartDx"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: FILA DE PRIORIDADES & ALERTAS ==================== -->
+    <section id="tab-prioridades" class="tab-panel space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Long Stay > 30 & > 15 days -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 bg-rose-600 text-white text-xs font-bold flex items-center justify-between">
+            <span class="flex items-center gap-2"><i data-lucide="flame" class="w-4 h-4"></i> Longa Permanência (&gt;30d Urgente • &gt;15d Atenção)</span>
+            <span id="prioLongStayCount" class="px-2 py-0.5 rounded-full bg-white/20 text-[11px]">0</span>
+          </div>
+          <div id="prioLongStayList" class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[420px] overflow-y-auto">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- CRL Regulation -->
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+          <div class="px-4 py-3 bg-indigo-600 text-white text-xs font-bold flex items-center justify-between">
+            <span class="flex items-center gap-2"><i data-lucide="arrow-left-right" class="w-4 h-4"></i> Pacientes em Regulação (CRL)</span>
+            <span id="prioCrlCount" class="px-2 py-0.5 rounded-full bg-white/20 text-[11px]">0</span>
+          </div>
+          <div id="prioCrlList" class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[420px] overflow-y-auto">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- CCIH / Isolamento / Swab -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 bg-amber-600 text-white text-xs font-bold flex items-center justify-between">
+          <span class="flex items-center gap-2"><i data-lucide="shield-alert" class="w-4 h-4"></i> Monitoramento CCIH (Isolamentos e Swabs)</span>
+          <span id="prioCcihCount" class="px-2 py-0.5 rounded-full bg-white/20 text-[11px]">0</span>
+        </div>
+        <div id="prioCcihList" class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[380px] overflow-y-auto">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: PASSAGEM DE PLANTÃO (A4) ==================== -->
+    <section id="tab-plantao" class="tab-panel space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 no-print">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900 dark:text-white">Relatório Consolidado — Passagem de Plantão (A4)</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400">Otimizado para impressão em folha A4 (modo paisagem).</p>
+        </div>
+        <button onclick="printPlantao()" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-slate-900 dark:bg-blue-600 text-white hover:opacity-90 transition">
+          <i data-lucide="printer" class="w-4 h-4"></i>
+          Imprimir / Salvar PDF (A4)
+        </button>
+      </div>
+
+      <div class="print-card bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-900 dark:border-slate-600 pb-3 mb-3">
+          <div>
+            <h3 class="text-sm sm:text-base font-extrabold uppercase text-slate-900 dark:text-white">
+              PASSAGEM DE PLANTÃO • NIR — GESTÃO DE LEITOS HZSL
+            </h3>
+            <p class="text-[11px] text-slate-600 dark:text-slate-400">
+              Hospital Dr. Eulalino Ignácio de Andrade • Relatório consolidado em <span id="plantaoDate"></span>
+            </p>
+          </div>
+          <div id="plantaoSummaryBadges" class="flex flex-wrap gap-2 text-[11px] font-bold">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="print-table w-full text-left border-collapse text-[11px]">
+            <thead>
+              <tr class="bg-slate-900 text-white">
+                <th class="py-2 px-2">LEITO</th>
+                <th class="py-2 px-2">PACIENTE / ID</th>
+                <th class="py-2 px-2">DIAGNÓSTICO / CID</th>
+                <th class="py-2 px-2 text-center">DIAS</th>
+                <th class="py-2 px-2">FUGULIN</th>
+                <th class="py-2 px-2">ISOLAMENTO / CCIH</th>
+                <th class="py-2 px-2">PENDÊNCIAS / CONDUTA</th>
+                <th class="py-2 px-2">REGULAÇÃO CRL</th>
+              </tr>
+            </thead>
+            <tbody id="plantaoTableBody" class="divide-y divide-slate-200 dark:divide-slate-800">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: CONFIGURAÇÕES & TMP/CID ==================== -->
+    <section id="tab-config" class="tab-panel space-y-5">
+      <!-- Sincronização com Google Sheets (Apps Script) -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+          <h2 class="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <i data-lucide="cloud" class="w-4 h-4 text-indigo-600"></i>
+            Sincronização com Google Sheets (Apps Script)
+          </h2>
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input id="gsAutoSync" type="checkbox" onchange="saveSheetsConfig()" class="rounded text-indigo-600 focus:ring-indigo-500" />
+            <span>Auto-enviar ao salvar</span>
+          </label>
+        </div>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">
+          Cole a URL do seu App da Web (terminada em <strong>/exec</strong>) para enviar ou baixar seus dados da planilha automaticamente.
+        </p>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input id="gsUrlInput" type="url" onchange="saveSheetsConfig()" placeholder="https://script.google.com/macros/s/.../exec"
+            class="flex-1 px-3.5 py-2.5 rounded-xl text-xs border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button onclick="pushToGoogleSheets()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition whitespace-nowrap">
+            <i data-lucide="cloud-upload" class="w-4 h-4"></i>
+            Enviar p/ Planilha
+          </button>
+          <button onclick="pullFromGoogleSheets()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 transition whitespace-nowrap">
+            <i data-lucide="cloud-download" class="w-4 h-4"></i>
+            Puxar da Planilha
+          </button>
+        </div>
+        <p id="gsStatusText" class="text-[11px] text-slate-500 dark:text-slate-400 mt-2"></p>
+      </div>
+
+      <!-- Data Management Card -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
+        <h2 class="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2 mb-1">
+          <i data-lucide="database" class="w-4 h-4 text-blue-600"></i>
+          Gerenciamento de Dados & Backup
+        </h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">
+          Todas as alterações são salvas automaticamente no <strong>localStorage</strong> do seu navegador. Utilize os botões abaixo para exportar backups ou importar dados.
+        </p>
+        <div class="flex flex-wrap gap-3">
+          <button onclick="exportBackupJSON()" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white transition">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            Exportar Backup (.JSON)
+          </button>
+          <label class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer transition">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            Importar Backup (.JSON)
+            <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden" />
+          </label>
+          <button onclick="exportCSV()" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white transition">
+            <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+            Exportar Censo Atual (.CSV)
+          </button>
+          <button onclick="openConfirmModal('Restaurar Dados Iniciais', 'Isso substituirá todos os registros atuais pela base de exemplo original do HZSL. Deseja continuar?', restoreSeedData)"
+            class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold border border-rose-300 text-rose-600 dark:border-rose-800 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+            Restaurar Dados Iniciais
+          </button>
+        </div>
+      </div>
+
+      <!-- TMP / CID Reference Table -->
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 bg-slate-900 text-white text-xs font-bold flex items-center gap-2">
+          <i data-lucide="book-open" class="w-4 h-4 text-amber-400"></i>
+          Tabela de Referência TMP / CID (Tempo Médio de Permanência)
+        </div>
+        <div class="overflow-x-auto max-h-[500px]">
+          <table class="w-full text-xs text-left">
+            <thead class="sticky top-0 bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+              <tr>
+                <th class="py-2.5 px-4">Código CID (Prefixo)</th>
+                <th class="py-2.5 px-4">Grupo Clínico / Diagnóstico</th>
+                <th class="py-2.5 px-4 text-center">TMP (Dias)</th>
+                <th class="py-2.5 px-4">Referência Clínica</th>
+              </tr>
+            </thead>
+            <tbody id="tmpCidTableBody" class="divide-y divide-slate-100 dark:divide-slate-800">
+              <!-- Populated by JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================== FOOTER ===================== -->
+  <footer class="no-print border-t border-slate-200 dark:border-slate-800 py-3 px-6 text-center text-[11px] text-slate-500 dark:text-slate-400">
+    Gestão de Leitos HZSL • Núcleo Interno de Regulação (NIR) • Dados armazenados localmente no navegador.
+  </footer>
+
+  <!-- ===================== MODAL: EDITAR / ADMITIR LEITO ===================== -->
+  <div id="bedModal" class="modal-backdrop hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="bedModalTitle" class="text-sm font-extrabold flex items-center gap-2">
+          <i data-lucide="bed-double" class="w-4 h-4 text-blue-400"></i>
+          Editar Leito
+        </h3>
+        <button onclick="closeBedModal()" class="text-slate-300 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="bedForm" onsubmit="saveBedForm(event)" class="p-5 overflow-y-auto space-y-4 text-xs">
+        <input type="hidden" id="formIsNewExtra" value="0" />
+        <input type="hidden" id="formOriginalId" value="" />
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Leito *</label>
+            <input id="formLeito" required type="text" placeholder="Ex: A3-1 ou EXTRA PS 4"
+              class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Status *</label>
+            <select id="formStatus" onchange="togglePatientFields()" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+              <option value="OCUPADO">Ocupado</option>
+              <option value="LIVRE">Livre</option>
+              <option value="BLOQUEADO">Bloqueado</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Tipo de Leito *</label>
+            <select id="formTipo" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+              <option value="Clínico">Clínico</option>
+              <option value="Pediátrico">Pediátrico</option>
+              <option value="Psiquiátrico">Psiquiátrico</option>
+              <option value="Extra">Extra (Virtual)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="patientFieldsWrapper" class="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">ID Paciente (Prontuário)</label>
+              <input id="formPacienteId" type="text" placeholder="Ex: 5995809"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Sexo</label>
+              <select id="formSexo" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+                <option value="F">F - Feminino</option>
+                <option value="M">M - Masculino</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Faixa Etária</label>
+              <select id="formFaixa" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+                <option value="<1 ano">&lt;1 ano</option>
+                <option value="1-4 anos">1-4 anos</option>
+                <option value="5-9 anos">5-9 anos</option>
+                <option value="10-19 anos">10-19 anos</option>
+                <option value="20-29 anos" selected>20-29 anos</option>
+                <option value="30-39 anos">30-39 anos</option>
+                <option value="40-49 anos">40-49 anos</option>
+                <option value="50-59 anos">50-59 anos</option>
+                <option value="60-69 anos">60-69 anos</option>
+                <option value="70-79 anos">70-79 anos</option>
+                <option value="80-89 anos">80-89 anos</option>
+                <option value="≥90 anos">≥90 anos</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Data de Internação (DIH)</label>
+              <input id="formDih" type="date"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">CID / Diagnóstico Primário</label>
+              <input id="formCid" type="text" placeholder="Ex: N390 - Infecção do trato urinário"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Fugulin (Grau de Dependência)</label>
+              <select id="formFugulin" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+                <option value="Mínimos">Mínimos</option>
+                <option value="Intermediários">Intermediários</option>
+                <option value="Alta Dependência">Alta Dependência</option>
+                <option value="Alta Dependência / Cuidados Paliativos">Alta Dependência / Cuidados Paliativos</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Isolamento / CCIH</label>
+              <input id="formCcih" type="text" placeholder="Ex: Não, Swab (22/12), Respiratório/Aéreo..."
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Pendência / Conduta</label>
+            <textarea id="formPendencia" rows="2" placeholder="Ex: Em tratamento (ATB); Ag. USG..."
+              class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"></textarea>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Regulação CRL</label>
+              <select id="formCrl" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800">
+                <option value="Não">Não</option>
+                <option value="Sim">Sim (Em regulação)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">Detalhe CRL</label>
+              <input id="formCrlDetalhe" type="text" placeholder="Ex: Ag. CRL Uro"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-600 dark:text-slate-300 mb-1">DPA Manual</label>
+              <input id="formDpa" type="date"
+                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800" />
+            </div>
+          </div>
+
+          <label class="inline-flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input id="formCasoSocial" type="checkbox" class="rounded text-blue-600 focus:ring-blue-500" />
+            <span>Marcar como <strong>Caso Social</strong> (para cálculo de LOS sem social)</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+          <button type="button" onclick="closeBedModal()" class="px-4 py-2 rounded-lg font-semibold border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Cancelar
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-lg font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
+            Salvar Alterações
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: TRANSFERIR PACIENTE ===================== -->
+  <div id="transferModal" class="modal-backdrop hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 bg-indigo-700 text-white flex items-center justify-between">
+        <h3 class="text-sm font-extrabold flex items-center gap-2">
+          <i data-lucide="arrow-right-left" class="w-4 h-4"></i>
+          Transferir Paciente
+        </h3>
+        <button onclick="closeTransferModal()" class="text-indigo-200 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <p id="transferInfo" class="text-slate-600 dark:text-slate-300"></p>
+        <div>
+          <label class="block font-bold text-slate-700 dark:text-slate-300 mb-1">Selecione o Leito de Destino (Livres):</label>
+          <select id="transferTargetBed" class="w-full px-3 py-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"></select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick="closeTransferModal()" class="px-4 py-2 rounded-lg font-semibold border border-slate-300 dark:border-slate-700">Cancelar</button>
+          <button onclick="confirmTransfer()" class="px-4 py-2 rounded-lg font-bold bg-indigo-600 hover:bg-indigo-700 text-white">Confirmar Transferência</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== MODAL: CONFIRMAÇÃO GENÉRICA ===================== -->
+  <div id="confirmModal" class="modal-backdrop hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl w-full max-w-sm overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="confirmTitle" class="text-sm font-extrabold">Confirmar Ação</h3>
+        <button onclick="closeConfirmModal()" class="text-slate-300 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <p id="confirmMessage" class="text-slate-600 dark:text-slate-300 leading-relaxed"></p>
+        <div class="flex justify-end gap-2">
+          <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-lg font-semibold border border-slate-300 dark:border-slate-700">Cancelar</button>
+          <button id="confirmOkBtn" class="px-4 py-2 rounded-lg font-bold bg-emerald-600 hover:bg-emerald-700 text-white">Confirmar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== TOAST CONTAINER ===================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================== JAVASCRIPT ===================== -->
+  <script>
+    // ===================== CONSTANTS & STORAGE KEYS =====================
+    const STORAGE_KEY = 'hzsl_nir_leitos_v1';
+    const MOV_KEY = 'hzsl_nir_mov_v1';
+    const THEME_KEY = 'hzsl_nir_theme';
+    const GS_URL_KEY = 'hzsl_nir_gs_url';
+    const GS_AUTOSYNC_KEY = 'hzsl_nir_gs_autosync';
+    // URL do App da Web (/exec) salva por padrão no site:
+    const DEFAULT_GS_URL = 'https://script.google.com/macros/s/AKfycbyyTPr57t63XQ-go4DDoUr_dtGBRj91kzdgzNkG19tV3udwlhwvJu8xqnihQa61SFBfUw/exec';
+    const TODAY = new Date();
+    const TODAY_ISO = TODAY.toISOString().split('T')[0];
+
+    // TMP / CID Reference Data (from screenshots)
+    const TMP_CID_REF = [
+      { cid: 'A09', grupo: 'Diarreia e gastroenterite infecciosa', tmp: 3, ref: 'CQH / DATASUS (Agudo)' },
+      { cid: 'A15', grupo: 'Tuberculose respiratória', tmp: 18, ref: 'Ministério da Saúde / SIH-SUS' },
+      { cid: 'A41', grupo: 'Septicemia / Sepse', tmp: 12, ref: 'DRG Brasil / ILAS' },
+      { cid: 'A46', grupo: 'Erisipela / Celulite', tmp: 6, ref: 'Protocolo Infectologia / SIH-SUS' },
+      { cid: 'A49', grupo: 'Infecção bacteriana não especificada', tmp: 5, ref: 'DRG Brasil / CQH' },
+      { cid: 'B24', grupo: 'Doença pelo HIV / Imunodeficiência', tmp: 11, ref: 'Ministério da Saúde / SIH-SUS' },
+      { cid: 'D64', grupo: 'Anemias não especificadas', tmp: 5, ref: 'DRG Brasil / Clínica Médica' },
+      { cid: 'E10', grupo: 'Diabetes Mellitus tipo 1', tmp: 6, ref: 'SBD / DRG Brasil' },
+      { cid: 'E14', grupo: 'Diabetes Mellitus não especificado', tmp: 6, ref: 'SBD / DRG Brasil' },
+      { cid: 'F20', grupo: 'Esquizofrenia', tmp: 18, ref: 'RAPS / SIH-SUS Psiquiatria' },
+      { cid: 'F23', grupo: 'Transtornos psicóticos agudos e transitórios', tmp: 12, ref: 'RAPS / SIH-SUS Psiquiatria' },
+      { cid: 'F31', grupo: 'Transtorno afetivo bipolar', tmp: 14, ref: 'RAPS / SIH-SUS Psiquiatria' },
+      { cid: 'F32', grupo: 'Episódio depressivo grave', tmp: 12, ref: 'RAPS / SIH-SUS Psiquiatria' },
+      { cid: 'I10', grupo: 'Hipertensão arterial / Crise hipertensiva', tmp: 4, ref: 'SBC / DRG Brasil' },
+      { cid: 'I21', grupo: 'Infarto agudo do miocárdio (IAM)', tmp: 7, ref: 'SBC / DRG Brasil' },
+      { cid: 'I50', grupo: 'Insuficiência cardíaca congestiva (ICC)', tmp: 8, ref: 'SBC / BREATHE / DRG Brasil' },
+      { cid: 'I63', grupo: 'Acidente vascular cerebral (AVC isquêmico)', tmp: 10, ref: 'SBN / DRG Brasil' },
+      { cid: 'I83', grupo: 'Varizes de MMII com úlcera / insuf. venosa', tmp: 8, ref: 'SBACV / SIH-SUS' },
+      { cid: 'J18', grupo: 'Pneumonia / Broncopneumonia não especificada', tmp: 6, ref: 'SBPT / CQH / DRG Brasil' },
+      { cid: 'J44', grupo: 'DPOC exacerbada', tmp: 7, ref: 'SBPT / GOLD / DRG Brasil' },
+      { cid: 'J45', grupo: 'Asma aguda / Crise asmática', tmp: 4, ref: 'SBPT / GINA / CQH' },
+      { cid: 'K92', grupo: 'Hemorragia digestiva / Aparelho digestivo', tmp: 5, ref: 'FBG / DRG Brasil' },
+      { cid: 'L97', grupo: 'Úlcera dos membros inferiores', tmp: 9, ref: 'SBACV / SIH-SUS' },
+      { cid: 'N17', grupo: 'Insuficiência renal aguda (IRA)', tmp: 8, ref: 'SBN / DRG Brasil' },
+      { cid: 'N18', grupo: 'Doença renal crônica (DRC) agudizada', tmp: 9, ref: 'SBN / DRG Brasil' },
+      { cid: 'N30', grupo: 'Cistite aguda / Infecção urinária baixa', tmp: 4, ref: 'SBU / DRG Brasil' },
+      { cid: 'N39', grupo: 'Infecção do trato urinário (ITU)', tmp: 5, ref: 'SBU / CQH / DRG Brasil' },
+      { cid: 'R50', grupo: 'Febre de origem indeterminada', tmp: 4, ref: 'Clínica Médica / CQH' },
+      { cid: 'S72', grupo: 'Fratura de fêmur (Ortopédica)', tmp: 9, ref: 'SBOT / DRG Brasil' }
+    ];
+
+    // Helper: days ago date string YYYY-MM-DD
+    function daysAgoISO(days) {
+      const d = new Date(TODAY);
+      d.setDate(d.getDate() - days);
+      return d.toISOString().split('T')[0];
+    }
+
+    // Helper: calculate days of stay
+    function calcDays(dih) {
+      if (!dih) return 0;
+      const start = new Date(dih + 'T00:00:00');
+      const now = new Date(TODAY_ISO + 'T00:00:00');
+      const diff = Math.floor((now - start) / (1000 * 60 * 60 * 24));
+      return Math.max(0, diff);
+    }
+
+    // Helper: format YYYY-MM-DD to DD/MM/YYYY
+    function formatDateBR(iso) {
+      if (!iso) return '—';
+      const [y, m, d] = iso.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    // Helper: get Ala from bed name
+    function getAla(leito) {
+      if (leito.startsWith('EXTRA') || leito.includes('EXTRA')) return 'EXTRA';
+      if (leito.startsWith('PED')) return 'PED';
+      if (leito.startsWith('LC')) return 'LC';
+      if (leito.startsWith('E')) return 'E';
+      if (leito.startsWith('D')) return 'D';
+      if (leito.startsWith('B')) return 'B';
+      if (leito.startsWith('A')) return 'A';
+      return 'OUTROS';
+    }
+
+    // ===================== SEED DATA (83 Physical + 3 Extra Beds) =====================
+    function buildSeedData() {
+      const p = (id, leito, tipo, pacienteId, sexo, faixa, days, cid, fugulin, ccih, pendencia, crl, crlDetalhe, social = false, dpaDays = null) => ({
+        id, leito, status: 'OCUPADO', tipo, pacienteId, sexo, faixa,
+        dih: daysAgoISO(days), cid, fugulin, ccih, pendencia,
+        crl: crl ? 'Sim' : 'Não', crlDetalhe: crlDetalhe || '',
+        casoSocial: social, dpa: dpaDays !== null ? daysAgoISO(-dpaDays) : ''
+      });
+      const free = (id, leito, tipo) => ({
+        id, leito, status: 'LIVRE', tipo, pacienteId: '', sexo: '', faixa: '',
+        dih: '', cid: '', fugulin: 'Mínimos', ccih: 'Não', pendencia: '',
+        crl: 'Não', crlDetalhe: '', casoSocial: false, dpa: ''
+      });
+
+      return [
+        // ALA A (10 leitos)
+        p('A3-1','A3-1','Clínico','5995809','F','20-29 anos',2,'K929 - Doença do aparelho digestivo','Mínimos','Não','Ag. Laudo TC pelve/abdome; Prog. alta',true,'Ag. CRL Uro',false,3),
+        p('A3-2','A3-2','Clínico','5066541','F','20-29 anos',329,'Z60 - Problemas relacionados ao meio social','Mínimos','Swab (12/12) / Negativo','Internação social; Ag. agendamento endócrino UBS',false,'',true,38),
+        free('A4-1','A4-1','Clínico'),
+        p('A4-2','A4-2','Clínico','5615527','F','50-59 anos',1,'N390 - Infecção do trato urinário','Mínimos','Swab (22/12)','Em tratamento (ATB); Ag. USG RVU',false,'',false,4),
+        p('A5-1','A5-1','Clínico','6689485','F','70-79 anos',1,'N179 - Insuficiência renal aguda','Mínimos','Não','Ag. parecer (Nefro) / exames',false,'',false,7),
+        p('A5-2','A5-2','Clínico','3664784','F','20-29 anos',1,'A499 - Infecção bacteriana não especificada','Mínimos','Não','Em tratamento (ATB)',false,'',false,4),
+        p('A6-1','A6-1','Clínico','4007298','M','50-59 anos',20,'A499 - Infecção bacteriana não especificada','Alta Dependência','Swab (03/12) / Pendente','Em tratamento',true,'Ag. CRL Gastro',false,2),
+        free('A6-2','A6-2','Clínico'),
+        free('A-ISOL-1','A ISOL 1','Clínico'),
+        p('A-ISOL-2','A ISOL 2','Clínico','5650134','F','≥90 anos',5,'U10 - Síndrome inflamatória multissistêmica','Mínimos','Respiratório/Aéreo (COVID-19)','Em tratamento (ATB/SRAG)',false,'',false,5),
+
+        // ALA B (27 leitos)
+        p('B1-1','B1-1','Clínico','4922094','F','60-69 anos',2,'N390 - Infecção do trato urinário','Mínimos','Não','Em tratamento (ATB)',false,'',false,3),
+        p('B1-2','B1-2','Clínico','2713646','F','70-79 anos',5,'I64 - Acidente vascular cerebral','Intermediários','Não','Ag. laudo TC + AngioTC crânio',false,'',false,5),
+        p('B1-3','B1-3','Clínico','2132617','F','50-59 anos',8,'I82 - Embolia e trombose venosa','Intermediários','Não','Em tratamento (ATB); Provável alta quinta',false,'',false,2),
+        p('B1-4','B1-4','Clínico','1746253','F','80-89 anos',6,'I830 - Varizes MMII com úlcera','Mínimos','Não','Em tratamento (ATB); Hb 6,8',false,'',false,2),
+        p('B1-5','B1-5','Clínico','2499074','F','60-69 anos',22,'E145 - Diabetes Mellitus c/ complicações','Mínimos','Swab (15/12)','Ag. reavaliação Vascular',false,'',false,1),
+        p('B2-1','B2-1','Clínico','6266341','M','60-69 anos',6,'N300 - Cistite aguda','Alta Dependência / Cuidados Paliativos','Swab (17/12)','Ag. urocultura / possível alta',false,'',false,1),
+        p('B2-2','B2-2','Clínico','2422947','F','70-79 anos',6,'J158 - Outras pneumonias bacterianas','Alta Dependência / Cuidados Paliativos','Swab (17/12)','Em tratamento (ATB)',false,'',false,1),
+        p('B2-3','B2-3','Clínico','4915387','F','70-79 anos',12,'R31 - Hematúria não especificada','Alta Dependência / Cuidados Paliativos','Não','Alta por transferência',false,'',false,1),
+        p('B2-4','B2-4','Clínico','2746244','M','70-79 anos',8,'J180 - Broncopneumonia não especificada','Alta Dependência','Não','Provável alta hoje',false,'',false,0),
+        p('B2-5','B2-5','Clínico','6689252','M','50-59 anos',2,'A46 - Erisipela','Mínimos','Não','Em tratamento (ATB)',false,'',false,4),
+        free('B3-1','B3-1','Clínico'),
+        p('B3-2','B3-2','Clínico','2182214','F','80-89 anos',13,'J180 - Broncopneumonia não especificada','Intermediários','Não','Desmame de O2; Ag. O2 domiciliar',false,'',false,2),
+        p('B3-3','B3-3','Clínico','5636639','M','60-69 anos',5,'F145 - Transtornos mentais por cocaína','Intermediários','Não','Ag. transferência CRL Neuro',true,'Ag. CRL Neuro',false,6),
+        p('B3-4','B3-4','Clínico','6677671','M','60-69 anos',9,'L988 - Outras afecções da pele','Alta Dependência','Não','Ag. transferência ISCAL Ortopedia',true,'Ag. CRL ISCAL',false,2),
+        p('B4-1','B4-1','Clínico','3494726','M','20-29 anos',5,'J189 - Pneumonia não especificada','Mínimos','Não','Não tolerou desmame O2',false,'',false,2),
+        p('B4-2','B4-2','Clínico','1565208','F','80-89 anos',24,'A419 - Septicemia não especificada','Mínimos','Não','Iniciada prog. alta',false,'',false,1),
+        free('B4-3','B4-3','Clínico'),
+        free('B4-4','B4-4','Clínico'),
+        p('B5-1','B5-1','Clínico','6682205','F','40-49 anos',2,'N390 - Infecção do trato urinário','Mínimos','Não','Ag. parecer (Nefro); hipercalemia',false,'',false,3),
+        p('B5-2','B5-2','Clínico','2851215','F','≥90 anos',6,'N390 - Infecção do trato urinário','Alta Dependência','Não','Ag. urocultura; Plano de alta amanhã',false,'',false,1),
+        p('B5-3','B5-3','Clínico','6680328','F','70-79 anos',7,'K928 - Outras doenças do ap. digestivo','Intermediários','Não','Ag. laudo TC abdome c/ contraste',false,'',false,2),
+        p('B5-4','B5-4','Clínico','2626947','F','60-69 anos',3,'A46 - Erisipela','Intermediários','Não','Ag. cultura; em tratamento (ATB)',false,'',false,3),
+        free('B5-5','B5-5','Clínico'),
+        p('B6-1','B6-1','Clínico','2746301','M','70-79 anos',5,'J189 - Pneumonia não especificada','Intermediários','Não','Ag. laudo TC tórax c/ contraste',false,'',false,2),
+        p('B6-2','B6-2','Clínico','3093876','F','60-69 anos',2,'D649 - Anemia não especificada','Mínimos','Não','Hb 6,7; Ag. avaliação internista',false,'',false,3),
+        free('B6-3','B6-3','Clínico'),
+        p('B6-4','B6-4','Clínico','5189957','M','80-89 anos',12,'F104 - Transtornos por uso de álcool','Intermediários','Swab (11/12)','Alta da clínica; Ag. CRL Psiq',true,'Ag. CRL Psiquiatria',false,1),
+        p('B6-5','B6-5','Clínico','6674608','F','80-89 anos',5,'I50 - Insuficiência cardíaca','Alta Dependência / Cuidados Paliativos','Não','Reunião com Paliativo hoje',false,'',false,2),
+
+        // ALA D (11 leitos - Clínico/Psiquiátrico)
+        p('D1-1','D1-1','Psiquiátrico','4210517','M','80-89 anos',5,'I888 - Outras linfadenites','Alta Dependência / Cuidados Paliativos','Não','Em tratamento (ATB)',false,'',false,3),
+        free('D1-2','D1-2','Psiquiátrico'),
+        p('D1-3','D1-3','Psiquiátrico','6451305','M','80-89 anos',6,'I830 - Varizes MMII com úlcera','Mínimos','Swab (17/12)','Em tratamento (ATB)',false,'',false,2),
+        p('D1-4','D1-4','Psiquiátrico','4583394','M','20-29 anos',1,'I828 - Embolia e trombose','Mínimos','Não','Ag. repatriamento ISCAC Cambé',true,'Ag. CRL Repatriação',false,6),
+        p('D1-5','D1-5','Psiquiátrico','2493564','M','60-69 anos',3,'A498 - Outras infecções bacterianas','Mínimos','Não','Ag. cultura; em tratamento (ATB)',false,'',false,2),
+        p('D2-1','D2-1','Psiquiátrico','5644300','F','60-69 anos',4,'I500 - Insuficiência cardíaca congestiva','Mínimos','Não','Ag. Ecocardio',false,'',false,4),
+        p('D2-2','D2-2','Psiquiátrico','6255802','F','70-79 anos',6,'N390 - Infecção do trato urinário','Mínimos','Não','Em tratamento (ATB)',false,'',false,1),
+        p('D2-3','D2-3','Psiquiátrico','4349901','F','70-79 anos',6,'L03 - Celulite (Flegmão)','Mínimos','Não','Em tratamento (ATB)',false,'',false,1),
+        p('D2-4','D2-4','Psiquiátrico','4187417','F','≥90 anos',6,'N390 - Infecção do trato urinário','Mínimos','Não','Em tratamento (ATB)',false,'',false,1),
+        p('D2-5','D2-5','Psiquiátrico','5561300','F','80-89 anos',6,'E105 - Diabetes Mellitus tipo 1','Mínimos','Não','Ag. labs investigação anemia; ATB',false,'',false,1),
+        p('D-ISO','D-ISO','Clínico','3459562','F','80-89 anos',4,'J178 - Pneumonia em outras doenças','Mínimos','Respiratório (COVID-19)','Alta após 48h sem O2',false,'',false,4),
+
+        // LC (4 leitos livres)
+        free('LC1-1','LC1-1','Clínico'),
+        free('LC1-2','LC1-2','Clínico'),
+        free('LC2-1','LC2-1','Clínico'),
+        free('LC2-2','LC2-2','Clínico'),
+
+        // ENFERMARIA E - PSIQUIATRIA (10 leitos)
+        p('E1-1','E1-1','Psiquiátrico','5486632','M','20-29 anos',5,'F409 - Transtorno fóbico-ansioso','Mínimos','Não','Ag. vaga CRL Psiquiatria',true,'Ag. CRL Psiquiatria',false,6),
+        p('E1-2','E1-2','Psiquiátrico','3058132','M','40-49 anos',1,'G210 - Síndrome maligna neuroléptica','Alta Dependência','Não','Ag. avaliação Psiquiatria / U1 e Uro',true,'Ag. CRL Psiquiatria',false,6),
+        p('E1-3','E1-3','Psiquiátrico','4952383','M','20-29 anos',2,'F918 - Outros transtornos de conduta','Mínimos','Swab (21/12)','Internação psiquiátrica / observação',true,'Ag. CRL Psiquiatria',false,8),
+        p('E1-4','E1-4','Psiquiátrico','6022074','F','20-29 anos',9,'F208 - Outras esquizofrenias','Mínimos','Não','Em acompanhamento / observação',true,'Ag. CRL Psiquiatria',false,9),
+        p('E1-5','E1-5','Psiquiátrico','4718796','M','30-39 anos',2,'F195 - Transtornos por múltiplas drogas','Mínimos','Não','Em acompanhamento / observação',false,'',false,12),
+        free('E2-1','E2-1','Psiquiátrico'),
+        p('E2-2','E2-2','Psiquiátrico','6687363','F','20-29 anos',3,'F21 - Transtorno esquizotípico','Mínimos','Não','Ag. laudo TC crânio e labs',false,'',false,4),
+        p('E2-3','E2-3','Psiquiátrico','2594223','M','30-39 anos',6,'F238 - Outros transtornos psicóticos','Mínimos','Swab (17/12)','Ajuste medicação; família recusou',true,'Ag. CRL Psiquiatria',false,4),
+        free('E2-4','E2-4','Psiquiátrico'),
+        free('E2-5','E2-5','Psiquiátrico'),
+
+        // PEDIATRIA (11 leitos para fechar os 15 pediátricos com os 4 livres extras abaixo)
+        p('PED-1-1','PED 1-1','Pediátrico','6689512','M','5-9 anos',1,'J219 - Bronquite aguda não especificada','Mínimos','Não','Em tratamento / desmame O2 (AA)',false,'',false,3),
+        p('PED-1-2','PED 1-2','Pediátrico','6019463','M','1-4 anos',4,'J180 - Broncopneumonia não especificada','Mínimos','Swab (19/12)','Em tratamento / desmame O2',false,'',false,1),
+        free('PED-1-3','PED 1-3','Pediátrico'),
+        p('PED-1-4','PED 1-4','Pediátrico','6227815','M','1-4 anos',1,'J459 - Asma não especificada','Mínimos','Não','Em tratamento / cateter O2 1L/min',false,'',false,3),
+        free('PED-1-5','PED 1-5','Pediátrico'),
+        free('PED-2-1','PED 2-1','Pediátrico'),
+        free('PED-2-2','PED 2-2','Pediátrico'),
+        p('PED-3-1','PED 3-1','Pediátrico','6470591','F','<1 ano',3,'J459 - Asma não especificada','Mínimos','Não','Em tratamento (ATB)',false,'',false,2),
+        free('PED-3-2','PED 3-2','Pediátrico'),
+        free('PED-3-3','PED 3-3','Pediátrico'),
+        p('PED-4-1','PED 4-1','Pediátrico','5972933','F','5-9 anos',1,'N390 - Infecção do trato urinário','Mínimos','Não','Alta médica registrada; Ag. USG RVU',false,'',false,1),
+        free('PED-4-2','PED 4-2','Pediátrico'),
+        p('PED-4-3','PED 4-3','Pediátrico','5562876','F','1-4 anos',1,'R50 - Febre de origem desconhecida','Mínimos','Não','Ag. cultura HMC e USG abdome',false,'',false,2),
+        free('PED-ISO','PED ISO','Pediátrico'),
+        free('PED-ISO-2','PED ISO 2','Pediátrico'),
+
+        // 3 LEITOS EXTRAS (Virtuais - PS)
+        p('EXTRA-1','LEITO EXTRA (PS CAMA 2)','Extra','2733640','M','50-59 anos',1,'J159 - Pneumonia bacteriana não especificada','Mínimos','Swab (22/12)','Em tratamento (ATB); Ag. Serviço Social',false,'',true,5),
+        p('EXTRA-2','LEITO EXTRA (PS MACA 1)','Extra','5928525','M','50-59 anos',1,'F196 - Transt. mentais múltiplas drogas','Mínimos','Não','Controle glicêmico / internação psiq',true,'Ag. CRL Psiquiatria',false,6),
+        p('EXTRA-3','LEITO EXTRA (PS MACA 2)','Extra','6229496','M','50-59 anos',1,'I219 - Infarto agudo do miocárdio','Mínimos','Não','Em tratamento (ATB); reposição K+',false,'',false,6),
+      ];
+    }
+
+    // ===================== STATE =====================
+    let beds = [];
+    let mov24h = { adm: 7, transf: 5, altas: 12 };
+    let currentAla = 'TODOS';
+    let transferSourceId = null;
+    let confirmCallback = null;
+
+    // Chart instances
+    let chartTrend = null;
+    let chartCapVsOcc = null;
+    let chartRateVsMeta = null;
+    let chartDx = null;
+
+    // Historical trend mock data (01/12 to 23/12 matching print)
+    const HISTORICAL_LABELS = ['01/12','02/12','03/12','04/12','05/12','06/12','07/12','08/12','09/12','10/12','11/12','12/12','13/12','14/12','15/12','16/12','17/12','18/12','19/12','20/12','21/12','22/12','23/12'];
+    const HISTORICAL_RATES = [90,89,96,85,90,93,89,77,77,79,71,89,89,78,75,74,78,81,84,84,87,80,72];
+
+    // ===================== INIT & STORAGE =====================
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          beds = JSON.parse(saved);
+        } else {
+          beds = buildSeedData();
+          saveState(false);
+        }
+        const savedMov = localStorage.getItem(MOV_KEY);
+        if (savedMov) mov24h = JSON.parse(savedMov);
+      } catch (e) {
+        beds = buildSeedData();
+      }
+    }
+
+    function saveState(showToastMsg = false) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(beds));
+        localStorage.setItem(MOV_KEY, JSON.stringify(mov24h));
+        const ind = document.getElementById('saveIndicator');
+        if (ind) {
+          ind.innerHTML = `<i data-lucide="check-circle-2" class="w-3 h-3"></i><span>Salvo às ${new Date().toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</span>`;
+          lucide.createIcons({ nodes: [ind] });
+        }
+        if (showToastMsg) showToast('Alterações salvas automaticamente!', 'success');
+        if (localStorage.getItem(GS_AUTOSYNC_KEY) === '1' && localStorage.getItem(GS_URL_KEY)) {
+          pushToGoogleSheets(true);
+        }
+      } catch (e) {
+        showToast('Erro ao salvar no navegador.', 'error');
+      }
+    }
+
+    // ===================== GOOGLE SHEETS SYNC (APPS SCRIPT) =====================
+    function loadSheetsConfig() {
+      const urlEl = document.getElementById('gsUrlInput');
+      const autoEl = document.getElementById('gsAutoSync');
+      const savedUrl = localStorage.getItem(GS_URL_KEY) || '';
+      const finalUrl = savedUrl || DEFAULT_GS_URL;
+      if (urlEl) urlEl.value = finalUrl;
+      if (finalUrl && !savedUrl) localStorage.setItem(GS_URL_KEY, finalUrl);
+      if (autoEl) autoEl.checked = localStorage.getItem(GS_AUTOSYNC_KEY) === '1';
+    }
+
+    function saveSheetsConfig() {
+      const url = (document.getElementById('gsUrlInput').value || '').trim();
+      const auto = document.getElementById('gsAutoSync').checked;
+      localStorage.setItem(GS_URL_KEY, url);
+      localStorage.setItem(GS_AUTOSYNC_KEY, auto ? '1' : '0');
+    }
+
+    async function pushToGoogleSheets(silent = false) {
+      saveSheetsConfig();
+      const url = localStorage.getItem(GS_URL_KEY);
+      const statusEl = document.getElementById('gsStatusText');
+      if (!url || !url.includes('/exec')) {
+        if (!silent) showToast('Cole uma URL válida do Apps Script (terminada em /exec).', 'error');
+        return;
+      }
+      try {
+        if (statusEl) statusEl.textContent = 'Enviando dados para a planilha...';
+        const res = await fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ beds, mov24h, updatedAt: new Date().toISOString() })
+        });
+        const msg = `Último envio: ${new Date().toLocaleTimeString('pt-BR')} (${beds.length} leitos)`;
+        if (statusEl) statusEl.textContent = msg;
+        if (!silent) showToast('Dados enviados para o Google Sheets!', 'success');
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Erro ao enviar para a planilha.';
+        if (!silent) showToast('Erro ao enviar para o Google Sheets.', 'error');
+      }
+    }
+
+    async function pullFromGoogleSheets() {
+      saveSheetsConfig();
+      const url = localStorage.getItem(GS_URL_KEY);
+      const statusEl = document.getElementById('gsStatusText');
+      if (!url || !url.includes('/exec')) {
+        showToast('Cole uma URL válida do Apps Script (terminada em /exec).', 'error');
+        return;
+      }
+      try {
+        if (statusEl) statusEl.textContent = 'Buscando dados da planilha...';
+        const res = await fetch(url, { method: 'GET' });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.beds)) {
+          if (data.beds.length === 0) {
+            showToast('A aba DADOS_APP_HZSL na planilha está vazia.', 'error');
+            return;
+          }
+          beds = data.beds;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(beds));
+          refreshAll();
+          if (statusEl) statusEl.textContent = `Sincronizado da planilha às ${new Date().toLocaleTimeString('pt-BR')} (${beds.length} leitos).`;
+          showToast('Dados atualizados a partir do Google Sheets!', 'success');
+        } else {
+          showToast('Resposta inválida da planilha.', 'error');
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Erro ao puxar dados. Verifique se a implantação está como "Qualquer pessoa".';
+        showToast('Erro ao puxar dados do Google Sheets.', 'error');
+      }
+    }
+
+    function restoreSeedData() {
+      beds = buildSeedData();
+      mov24h = { adm: 7, transf: 5, altas: 12 };
+      saveState(false);
+      refreshAll();
+      showToast('Dados iniciais do HZSL restaurados!', 'success');
+    }
+
+    // ===================== THEME (DARK MODE) =====================
+    function initTheme() {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'dark') {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    function toggleDarkMode() {
+      document.documentElement.classList.toggle('dark');
+      const isDark = document.documentElement.classList.contains('dark');
+      localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+      renderExecutiveCharts();
+    }
+
+    // ===================== NAVIGATION =====================
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      const target = document.getElementById(`tab-${tabId}`);
+      if (target) target.classList.add('active');
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tabId;
+        btn.classList.toggle('border-blue-600', active);
+        btn.classList.toggle('text-blue-600', active);
+        btn.classList.toggle('dark:text-blue-400', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-600', !active);
+        btn.classList.toggle('dark:text-slate-400', !active);
+      });
+
+      if (tabId === 'executivo') {
+        setTimeout(() => renderExecutiveDashboard(), 50);
+      } else if (tabId === 'prioridades') {
+        renderPriorities();
+      } else if (tabId === 'plantao') {
+        renderPlantao();
+      }
+    }
+
+    // ===================== KPI CALCULATIONS =====================
+    function computeMetrics(list = beds) {
+      const physical = list.filter(b => b.tipo !== 'Extra');
+      const extras = list.filter(b => b.tipo === 'Extra' && b.status === 'OCUPADO');
+      const occupiedAll = list.filter(b => b.status === 'OCUPADO');
+      const occupiedPhys = physical.filter(b => b.status === 'OCUPADO');
+      const freePhys = physical.filter(b => b.status === 'LIVRE');
+
+      const totalPhys = physical.length;
+      const occRateGlobal = totalPhys > 0 ? (occupiedAll.length / totalPhys) * 100 : 0;
+
+      const freeClin = freePhys.filter(b => b.tipo === 'Clínico').length;
+      const freePed = freePhys.filter(b => b.tipo === 'Pediátrico').length;
+      const freePsiq = freePhys.filter(b => b.tipo === 'Psiquiátrico').length;
+
+      let alert30 = 0, alert15 = 0, sumDays = 0, sumDaysNoSocial = 0, countNoSocial = 0;
+      let altaDep = 0, paliat = 0, isolCount = 0, swabCount = 0, crlCount = 0, socialCount = 0;
+
+      occupiedAll.forEach(b => {
+        const d = calcDays(b.dih);
+        sumDays += d;
+        if (!b.casoSocial) {
+          sumDaysNoSocial += d;
+          countNoSocial++;
+        } else {
+          socialCount++;
+        }
+        if (d > 30) alert30++;
+        else if (d > 15) alert15++;
+
+        if (b.fugulin === 'Alta Dependência') altaDep++;
+        if (b.fugulin && b.fugulin.includes('Paliativos')) paliat++;
+
+        const ccihLow = (b.ccih || '').toLowerCase();
+        if (ccihLow.includes('respir') || ccihLow.includes('aéreo') || ccihLow.includes('contato') || ccihLow.includes('isol')) isolCount++;
+        if (ccihLow.includes('swab')) swabCount++;
+        if (b.crl === 'Sim') crlCount++;
+      });
+
+      return {
+        totalBeds: list.length,
+        totalPhys,
+        occupiedAll: occupiedAll.length,
+        occupiedPhys: occupiedPhys.length,
+        extras: extras.length,
+        freePhys: freePhys.length,
+        freeClin, freePed, freePsiq,
+        occRateGlobal,
+        alert30, alert15,
+        losGeneral: occupiedAll.length ? (sumDays / occupiedAll.length) : 0,
+        losNoSocial: countNoSocial ? (sumDaysNoSocial / countNoSocial) : 0,
+        altaDep, paliat, isolCount, swabCount, crlCount, socialCount
+      };
+    }
+
+    function updateKPIs() {
+      const m = computeMetrics(beds);
+      document.getElementById('tabCountTotal').textContent = m.totalBeds;
+      document.getElementById('tabCountAlerts').textContent = m.alert30 + m.alert15;
+
+      document.getElementById('kpiOccRate').textContent = m.occRateGlobal.toFixed(1).replace('.', ',') + '%';
+      document.getElementById('kpiOccDetail').textContent = `(${m.occupiedAll}/${m.totalPhys} leitos ativos)`;
+      const bar = document.getElementById('kpiOccBar');
+      bar.style.width = `${Math.min(100, m.occRateGlobal)}%`;
+      bar.className = `h-2 rounded-full transition-all duration-300 ${m.occRateGlobal > 85 ? 'bg-rose-600' : m.occRateGlobal > 75 ? 'bg-amber-500' : 'bg-blue-600'}`;
+      document.getElementById('kpiExtraBadge').textContent = `+${m.extras} extra${m.extras === 1 ? '' : 's'}`;
+
+      document.getElementById('kpiFreeTotal').textContent = m.freePhys;
+      document.getElementById('kpiFreeBreakdown').textContent = `(Clín: ${m.freeClin} • Ped: ${m.freePed} • Psiq: ${m.freePsiq})`;
+
+      document.getElementById('kpiAlert30').textContent = m.alert30;
+      document.getElementById('kpiAlert15').textContent = m.alert15;
+
+      document.getElementById('kpiLosGeneral').textContent = m.losGeneral.toFixed(1).replace('.', ',');
+      document.getElementById('kpiLosNoSocial').textContent = `${m.losNoSocial.toFixed(1).replace('.', ',')} d`;
+
+      document.getElementById('kpiFugulin').textContent = `${m.altaDep} Alta Dep. • ${m.paliat} Paliat.`;
+      document.getElementById('kpiCcih').textContent = `${m.isolCount} Isol. • ${m.swabCount} Swab`;
+      document.getElementById('kpiCrl').textContent = `${m.crlCount} em regulação • ${m.socialCount} social`;
+      document.getElementById('kpiMov24h').textContent = `${mov24h.adm} Adm • ${mov24h.transf} Transf. • ${mov24h.altas} Altas`;
+    }
+
+    // ===================== FILTERS & BED TABLE =====================
+    function setAlaFilter(ala) {
+      currentAla = ala;
+      document.querySelectorAll('.ala-btn').forEach(btn => {
+        const active = btn.dataset.ala === ala;
+        btn.className = active
+          ? 'ala-btn px-2.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white whitespace-nowrap transition'
+          : 'ala-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition';
+      });
+      renderBedTable();
+    }
+
+    function resetFilters() {
+      document.getElementById('filterSearch').value = '';
+      document.getElementById('filterStatus').value = 'TODOS';
+      document.getElementById('filterAlert').value = 'TODOS';
+      document.getElementById('filterFugulin').value = 'TODOS';
+      document.getElementById('filterCcih').value = 'TODOS';
+      document.getElementById('filterCrl').value = 'TODOS';
+      setAlaFilter('TODOS');
+    }
+
+    function renderBedTable() {
+      const q = document.getElementById('filterSearch').value.trim().toLowerCase();
+      const fStatus = document.getElementById('filterStatus').value;
+      const fAlert = document.getElementById('filterAlert').value;
+      const fFug = document.getElementById('filterFugulin').value;
+      const fCcih = document.getElementById('filterCcih').value;
+      const fCrl = document.getElementById('filterCrl').value;
+
+      const filtered = beds.filter(b => {
+        if (currentAla !== 'TODOS' && getAla(b.leito) !== currentAla) return false;
+        if (fStatus !== 'TODOS' && b.status !== fStatus) return false;
+        if (q) {
+          const hay = `${b.leito} ${b.pacienteId} ${b.cid} ${b.pendencia} ${b.crlDetalhe}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if (b.status === 'OCUPADO') {
+          const d = calcDays(b.dih);
+          if (fAlert === '30' && d <= 30) return false;
+          if (fAlert === '15' && (d <= 15 || d > 30)) return false;
+          if (fAlert === 'SOCIAL' && !b.casoSocial) return false;
+          if (fFug !== 'TODOS' && b.fugulin !== fFug) return false;
+          const cl = (b.ccih || '').toLowerCase();
+          if (fCcih === 'ISOL' && !(cl.includes('respir') || cl.includes('aéreo') || cl.includes('contato') || cl.includes('isol'))) return false;
+          if (fCcih === 'SWAB' && !cl.includes('swab')) return false;
+          if (fCrl === 'SIM' && b.crl !== 'Sim') return false;
+          if (fCrl === 'NAO' && b.crl === 'Sim') return false;
+        } else {
+          if (fAlert !== 'TODOS' || fFug !== 'TODOS' || fCcih !== 'TODOS' || fCrl !== 'TODOS') return false;
+        }
+        return true;
+      });
+
+      const tbody = document.getElementById('bedTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-slate-400">Nenhum leito encontrado com os filtros aplicados.</td></tr>`;
+      } else {
+        tbody.innerHTML = filtered.map(b => {
+          const isOcc = b.status === 'OCUPADO';
+          const isFree = b.status === 'LIVRE';
+          const days = isOcc ? calcDays(b.dih) : 0;
+
+          const statusBadge = isOcc
+            ? `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">OCUPADO</span>`
+            : isFree
+              ? `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">LIVRE</span>`
+              : `<span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">BLOQUEADO</span>`;
+
+          const dayBadge = !isOcc ? '—' : days > 30
+            ? `<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300">${days} dias</span>`
+            : days > 15
+              ? `<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300">${days} dias</span>`
+              : `<span class="text-slate-600 dark:text-slate-300 font-semibold">${days} dia${days === 1 ? '' : 's'}</span>`;
+
+          const fugBadge = !isOcc ? '—' : b.fugulin.includes('Paliativos')
+            ? `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300">Paliativos</span>`
+            : b.fugulin === 'Alta Dependência'
+              ? `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">Alta Dep.</span>`
+              : b.fugulin === 'Intermediários'
+                ? `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Intermediários</span>`
+                : `<span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">Mínimos</span>`;
+
+          const ccihBadge = (isOcc && b.ccih && b.ccih !== 'Não')
+            ? `<div class="mt-1 inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800">${b.ccih}</div>`
+            : '';
+
+          const crlBadge = (isOcc && b.crl === 'Sim')
+            ? `<div class="mt-1 inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">${b.crlDetalhe || 'CRL Ativo'}</div>`
+            : '';
+
+          const extraTag = b.tipo === 'Extra'
+            ? `<span class="ml-1 px-1 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">EXTRA</span>`
+            : '';
+
+          const actions = isOcc
+            ? `<div class="flex items-center justify-end gap-1">
+                <button onclick="openBedModal('${b.id}')" class="px-2 py-1 rounded-md text-[11px] font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Editar</button>
+                <button onclick="openTransferModal('${b.id}')" class="px-2 py-1 rounded-md text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition">Transferir</button>
+                <button onclick="requestDischarge('${b.id}')" class="px-2 py-1 rounded-md text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition">Alta</button>
+              </div>`
+            : isFree
+              ? `<button onclick="openBedModal('${b.id}')" class="px-3 py-1 rounded-md text-[11px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition">+ Admitir</button>`
+              : `<button onclick="openBedModal('${b.id}')" class="px-2.5 py-1 rounded-md text-[11px] font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">Editar</button>`;
+
+          return `
+            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
+              <td class="py-2.5 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">${b.leito}${extraTag}</td>
+              <td class="py-2.5 px-3">${statusBadge}</td>
+              <td class="py-2.5 px-3">
+                ${isOcc ? `<div class="font-bold text-slate-800 dark:text-slate-100">ID: ${b.pacienteId || 'S/N'} ${b.casoSocial ? '<span class="ml-1 text-[9px] px-1 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300">SOCIAL</span>' : ''}</div><div class="text-[11px] text-slate-500">${b.sexo} • ${b.faixa}</div>` : `<span class="text-slate-400">Disponível</span>`}
+              </td>
+              <td class="py-2.5 px-3 whitespace-nowrap">
+                ${isOcc ? `<div class="text-[11px] text-slate-500">DIH: ${formatDateBR(b.dih)}</div><div>${dayBadge}</div>` : '—'}
+              </td>
+              <td class="py-2.5 px-3 max-w-[200px]">
+                ${isOcc ? `<span class="font-medium text-slate-700 dark:text-slate-200 line-clamp-2" title="${b.cid}">${b.cid || '—'}</span>` : '—'}
+              </td>
+              <td class="py-2.5 px-3">
+                <div>${fugBadge}</div>
+                ${ccihBadge}
+              </td>
+              <td class="py-2.5 px-3 max-w-[220px]">
+                ${isOcc ? `<div class="text-slate-700 dark:text-slate-300 line-clamp-2" title="${b.pendencia}">${b.pendencia || '—'}</div>${crlBadge}` : '—'}
+              </td>
+              <td class="py-2.5 px-3 whitespace-nowrap text-slate-600 dark:text-slate-400">${isOcc ? formatDateBR(b.dpa) : '—'}</td>
+              <td class="py-2.5 px-4 text-right whitespace-nowrap">${actions}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('tableShowingText').textContent = `Exibindo ${filtered.length} de ${beds.length} leitos`;
+    }
+
+    // ===================== EXECUTIVE DASHBOARD & CHARTS =====================
+    function renderExecutiveDashboard() {
+      const spec = document.getElementById('execFilterSpec').value;
+      const hideSocial = document.getElementById('execHideSocial').checked;
+
+      let filteredBeds = beds;
+      if (spec !== 'TODOS') filteredBeds = filteredBeds.filter(b => b.tipo === spec);
+      if (hideSocial) filteredBeds = filteredBeds.filter(b => !(b.status === 'OCUPADO' && b.casoSocial));
+
+      const m = computeMetrics(filteredBeds);
+      document.getElementById('execKpiPatients').textContent = m.occupiedAll;
+      document.getElementById('execKpiPatientsSub').textContent = `${spec === 'TODOS' ? 'Todos os Leitos' : spec}${hideSocial ? ' (sem social)' : ''}`;
+      document.getElementById('execKpiOcc').textContent = `${m.occRateGlobal.toFixed(1).replace('.', ',')}%`;
+      document.getElementById('execKpiOccSub').textContent = m.occRateGlobal <= 85 ? 'Normal (≤ 85,0%)' : 'Crítico (> 85,0%)';
+      document.getElementById('execKpiLos').textContent = `${m.losGeneral.toFixed(1).replace('.', ',')} d`;
+      document.getElementById('execKpiLosSub').textContent = `Sem social: ${m.losNoSocial.toFixed(1).replace('.', ',')} d`;
+      document.getElementById('execKpiAlerts').textContent = m.alert30 + m.alert15;
+      document.getElementById('execKpiAlertsSub').textContent = `${m.alert30} pac. >30d • ${m.alert15} pac. >15d`;
+
+      // Capacity Table (always full hospital breakdown)
+      const specs = [
+        { label: 'Leitos Clínicos', tipo: 'Clínico' },
+        { label: 'Leitos Pediátricos', tipo: 'Pediátrico' },
+        { label: 'Leitos Psiquiátricos', tipo: 'Psiquiátrico' },
+        { label: 'Leitos Virtuais (Extras)', tipo: 'Extra' }
+      ];
+      const capRows = specs.map(s => {
+        const sub = beds.filter(b => b.tipo === s.tipo);
+        const occ = sub.filter(b => b.status === 'OCUPADO').length;
+        const free = sub.filter(b => b.status === 'LIVRE').length;
+        const cap = s.tipo === 'Extra' ? '—' : sub.length;
+        const rate = s.tipo === 'Extra' ? null : (sub.length ? (occ / sub.length) * 100 : 0);
+        const statusHtml = s.tipo === 'Extra'
+          ? `<span class="text-amber-600 dark:text-amber-400 font-bold">▲ Sobreleitos (+${occ})</span>`
+          : rate > 85
+            ? `<span class="text-rose-600 dark:text-rose-400 font-bold">● Crítico (${rate.toFixed(1)}%)</span>`
+            : `<span class="text-emerald-600 dark:text-emerald-400 font-bold">● Normal (${rate.toFixed(1)}%)</span>`;
+        return `
+          <tr>
+            <td class="py-2.5 px-3 font-semibold">${s.label}</td>
+            <td class="py-2.5 px-2 text-center">${cap}</td>
+            <td class="py-2.5 px-2 text-center font-bold">${occ}</td>
+            <td class="py-2.5 px-2 text-center">${s.tipo === 'Extra' ? '0' : free}</td>
+            <td class="py-2.5 px-2 text-center">${rate !== null ? rate.toFixed(1) + '%' : '—'}</td>
+            <td class="py-2.5 px-3 text-[11px]">${statusHtml}</td>
+          </tr>
+        `;
+      }).join('');
+      const allM = computeMetrics(beds);
+      document.getElementById('execCapacityTable').innerHTML = capRows + `
+        <tr class="bg-slate-50 dark:bg-slate-800/70 font-bold">
+          <td class="py-2.5 px-3">TOTAL GERAL</td>
+          <td class="py-2.5 px-2 text-center">${allM.totalPhys}</td>
+          <td class="py-2.5 px-2 text-center">${allM.occupiedAll}</td>
+          <td class="py-2.5 px-2 text-center">${allM.freePhys}</td>
+          <td class="py-2.5 px-2 text-center">${allM.occRateGlobal.toFixed(1)}%</td>
+          <td class="py-2.5 px-3 text-[11px] text-blue-600 dark:text-blue-400">Censo Ativo</td>
+        </tr>
+      `;
+
+      // DX Stratification
+      const dxMap = {};
+      filteredBeds.filter(b => b.status === 'OCUPADO').forEach(b => {
+        const key = classifyDx(b.cid);
+        dxMap[key] = (dxMap[key] || 0) + 1;
+      });
+      const dxSorted = Object.entries(dxMap).sort((a, b) => b[1] - a[1]);
+      const totalOcc = filteredBeds.filter(b => b.status === 'OCUPADO').length || 1;
+
+      document.getElementById('execDxTable').innerHTML = dxSorted.map(([name, count]) => {
+        const pct = (count / totalOcc) * 100;
+        const prev = pct >= 15
+          ? `<span class="text-rose-600 dark:text-rose-400 font-semibold">● Alta Prevalência</span>`
+          : pct >= 8
+            ? `<span class="text-amber-600 dark:text-amber-400 font-semibold">● Média Prevalência</span>`
+            : `<span class="text-emerald-600 dark:text-emerald-400 font-semibold">● Baixa Prevalência</span>`;
+        return `
+          <tr>
+            <td class="py-2 px-3 font-medium">${name}</td>
+            <td class="py-2 px-2 text-center font-bold">${count}</td>
+            <td class="py-2 px-2 text-center">${pct.toFixed(1)}%</td>
+            <td class="py-2 px-3 text-[11px]">${prev}</td>
+          </tr>
+        `;
+      }).join('');
+
+      renderExecutiveCharts(dxSorted);
+    }
+
+    function classifyDx(cid) {
+      const c = (cid || '').toUpperCase();
+      if (c.includes('N39') || c.includes('N30') || c.includes('URIN') || c.includes('CISTIT')) return 'Infecção Trato Urinário (ITU)';
+      if (c.includes('J18') || c.includes('J15') || c.includes('PNEUMON')) return 'Pneumonia / Broncopneumonia';
+      if (c.includes('F20') || c.includes('F23') || c.includes('F21') || c.includes('PSIC') || c.includes('ESQUIZ')) return 'Saúde Mental / Psicose';
+      if (c.includes('F10') || c.includes('F14') || c.includes('F19') || c.includes('F40') || c.includes('F91')) return 'Transt. Substâncias / Conduta';
+      if (c.includes('I50') || c.includes('I21') || c.includes('I64')) return 'Cardiovascular / AVC';
+      if (c.includes('A46') || c.includes('L03') || c.includes('L98') || c.includes('ERISIP') || c.includes('CELULIT')) return 'Infecções de Pele / Tecidos';
+      if (c.includes('E10') || c.includes('E14') || c.includes('DIABET')) return 'Diabetes / Metabólico';
+      if (c.includes('I82') || c.includes('I83') || c.includes('VARIZ') || c.includes('TROMBOS')) return 'Vascular / MMII';
+      if (c.includes('J45') || c.includes('J21') || c.includes('ASMA')) return 'Asma / Bronquite (Ped)';
+      return 'Outros Diagnósticos';
+    }
+
+    function renderExecutiveCharts(dxSorted = null) {
+      const isDark = document.documentElement.classList.contains('dark');
+      const gridColor = isDark ? 'rgba(148,163,184,0.12)' : 'rgba(148,163,184,0.25)';
+      const textColor = isDark ? '#cbd5e1' : '#334155';
+
+      // 1. Trend Chart
+      const trendCtx = document.getElementById('chartTrend');
+      if (trendCtx) {
+        if (chartTrend) chartTrend.destroy();
+        const currentOcc = Math.round(computeMetrics(beds).occRateGlobal);
+        const trendData = [...HISTORICAL_RATES.slice(0, -1), currentOcc];
+        chartTrend = new Chart(trendCtx, {
+          type: 'line',
+          data: {
+            labels: HISTORICAL_LABELS,
+            datasets: [
+              {
+                label: 'Taxa de Ocupação (%)',
+                data: trendData,
+                borderColor: '#0284c7',
+                backgroundColor: 'rgba(2,132,199,0.12)',
+                fill: true,
+                tension: 0.35,
+                pointRadius: 3,
+                pointBackgroundColor: trendData.map(v => v > 85 ? '#e11d48' : '#0284c7')
+              },
+              {
+                label: 'Meta 85%',
+                data: HISTORICAL_LABELS.map(() => 85),
+                borderColor: '#e11d48',
+                borderDash: [6, 4],
+                borderWidth: 2,
+                pointRadius: 0,
+                fill: false
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: textColor, font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: textColor, font: { size: 10 } }, grid: { display: false } },
+              y: { min: 50, max: 100, ticks: { color: textColor, callback: v => v + '%' }, grid: { color: gridColor } }
+            }
+          }
+        });
+      }
+
+      // 2. Cap vs Occ Chart
+      const clin = beds.filter(b => b.tipo === 'Clínico');
+      const ped = beds.filter(b => b.tipo === 'Pediátrico');
+      const psiq = beds.filter(b => b.tipo === 'Psiquiátrico');
+      const caps = [clin.length, ped.length, psiq.length];
+      const occs = [
+        clin.filter(b => b.status === 'OCUPADO').length,
+        ped.filter(b => b.status === 'OCUPADO').length,
+        psiq.filter(b => b.status === 'OCUPADO').length
+      ];
+      const capCtx = document.getElementById('chartCapVsOcc');
+      if (capCtx) {
+        if (chartCapVsOcc) chartCapVsOcc.destroy();
+        chartCapVsOcc = new Chart(capCtx, {
+          type: 'bar',
+          data: {
+            labels: ['Clínicos', 'Pediátricos', 'Psiquiátricos'],
+            datasets: [
+              { label: 'Capacidade', data: caps, backgroundColor: '#0ea5e9', borderRadius: 6 },
+              { label: 'Ocupados', data: occs, backgroundColor: '#1e3a8a', borderRadius: 6 }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: textColor, font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: textColor }, grid: { display: false } },
+              y: { beginAtZero: true, ticks: { color: textColor }, grid: { color: gridColor } }
+            }
+          }
+        });
+      }
+
+      // 3. Rate vs Meta 85%
+      const rates = caps.map((c, i) => c ? Number(((occs[i] / c) * 100).toFixed(1)) : 0);
+      const rateCtx = document.getElementById('chartRateVsMeta');
+      if (rateCtx) {
+        if (chartRateVsMeta) chartRateVsMeta.destroy();
+        chartRateVsMeta = new Chart(rateCtx, {
+          type: 'bar',
+          data: {
+            labels: ['Clínicos', 'Pediátricos', 'Psiquiátricos'],
+            datasets: [
+              {
+                label: 'Taxa de Ocupação (%)',
+                data: rates,
+                backgroundColor: rates.map(r => r > 85 ? '#e11d48' : '#0284c7'),
+                borderRadius: 6
+              },
+              {
+                type: 'line',
+                label: 'Meta 85%',
+                data: [85, 85, 85],
+                borderColor: '#e11d48',
+                borderDash: [6, 4],
+                borderWidth: 2,
+                pointRadius: 0
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: textColor, font: { size: 11 } } } },
+            scales: {
+              x: { ticks: { color: textColor }, grid: { display: false } },
+              y: { min: 0, max: 100, ticks: { color: textColor, callback: v => v + '%' }, grid: { color: gridColor } }
+            }
+          }
+        });
+      }
+
+      // 4. DX Horizontal Bar Chart
+      const dxCtx = document.getElementById('chartDx');
+      if (dxCtx) {
+        if (!dxSorted) {
+          const map = {};
+          beds.filter(b => b.status === 'OCUPADO').forEach(b => {
+            const k = classifyDx(b.cid);
+            map[k] = (map[k] || 0) + 1;
+          });
+          dxSorted = Object.entries(map).sort((a, b) => b[1] - a[1]);
+        }
+        if (chartDx) chartDx.destroy();
+        chartDx = new Chart(dxCtx, {
+          type: 'bar',
+          data: {
+            labels: dxSorted.map(x => x[0]),
+            datasets: [{
+              label: 'Pacientes',
+              data: dxSorted.map(x => x[1]),
+              backgroundColor: '#0284c7',
+              borderRadius: 5
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { beginAtZero: true, ticks: { color: textColor, stepSize: 2 }, grid: { color: gridColor } },
+              y: { ticks: { color: textColor, font: { size: 11 } }, grid: { display: false } }
+            }
+          }
+        });
+      }
+    }
+
+    // ===================== TAB 3: PRIORIDADES =====================
+    function renderPriorities() {
+      const occ = beds.filter(b => b.status === 'OCUPADO');
+
+      const longStay = occ.filter(b => calcDays(b.dih) > 15).sort((a, b) => calcDays(b.dih) - calcDays(a.dih));
+      document.getElementById('prioLongStayCount').textContent = longStay.length;
+      document.getElementById('prioLongStayList').innerHTML = longStay.length
+        ? longStay.map(b => renderPrioItem(b, calcDays(b.dih) > 30 ? 'rose' : 'amber', `${calcDays(b.dih)} dias`)).join('')
+        : `<p class="p-6 text-center text-xs text-slate-400">Nenhum paciente com &gt;15 dias.</p>`;
+
+      const crlList = occ.filter(b => b.crl === 'Sim');
+      document.getElementById('prioCrlCount').textContent = crlList.length;
+      document.getElementById('prioCrlList').innerHTML = crlList.length
+        ? crlList.map(b => renderPrioItem(b, 'indigo', b.crlDetalhe || 'CRL')).join('')
+        : `<p class="p-6 text-center text-xs text-slate-400">Nenhum paciente aguardando CRL.</p>`;
+
+      const ccihList = occ.filter(b => b.ccih && b.ccih !== 'Não');
+      document.getElementById('prioCcihCount').textContent = ccihList.length;
+      document.getElementById('prioCcihList').innerHTML = ccihList.length
+        ? ccihList.map(b => renderPrioItem(b, 'amber', b.ccih)).join('')
+        : `<p class="p-6 text-center text-xs text-slate-400">Nenhum paciente em monitoramento CCIH.</p>`;
+    }
+
+    function renderPrioItem(b, color, badgeText) {
+      const cls = color === 'rose'
+        ? 'bg-rose-100 text-rose-700 dark:bg-rose-900/50 dark:text-rose-300'
+        : color === 'indigo'
+          ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300'
+          : 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300';
+      return `
+        <div class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="font-extrabold text-xs text-slate-900 dark:text-white">${b.leito}</span>
+              <span class="text-[11px] text-slate-500">ID ${b.pacienteId} (${b.sexo} • ${b.faixa})</span>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${cls}">${badgeText}</span>
+            </div>
+            <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1 truncate">${b.cid || 'Sem CID'} — ${b.pendencia || 'Sem pendência'}</p>
+          </div>
+          <button onclick="openBedModal('${b.id}')" class="shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Atualizar
+          </button>
+        </div>
+      `;
+    }
+
+    // ===================== TAB 4: PASSAGEM DE PLANTÃO (A4) =====================
+    function printPlantao() {
+      renderPlantao();
+      const card = document.querySelector('#tab-plantao .print-card');
+      if (!card) return;
+
+      const win = window.open('', '_blank', 'width=1200,height=800');
+      if (!win) {
+        // Fallback se o bloqueador de pop-ups impedir a nova janela
+        window.print();
+        return;
+      }
+
+      win.document.write(`
+        <!DOCTYPE html>
+        <html lang="pt-BR">
+        <head>
+          <meta charset="UTF-8" />
+          <title>Passagem de Plantão — HZSL</title>
+          <style>
+            @page { size: A4 landscape; margin: 8mm; }
+            * { box-sizing: border-box; font-family: Inter, Arial, sans-serif; }
+            body { margin: 0; color: #0f172a; background: #fff; font-size: 9px; }
+            h3 { margin: 0 0 2px 0; font-size: 13px; text-transform: uppercase; }
+            p { margin: 0; font-size: 9.5px; color: #475569; }
+            .print-card > div:first-child { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 6px; margin-bottom: 8px; }
+            #plantaoSummaryBadges { display: flex; gap: 6px; font-weight: bold; font-size: 9px; }
+            #plantaoSummaryBadges span { border: 1px solid #cbd5e1; padding: 2px 6px; border-radius: 4px; background: #f8fafc; }
+            table { width: 100%; border-collapse: collapse; }
+            th, td { border: 1px solid #94a3b8; padding: 3px 4px; text-align: left; font-size: 8.5px; }
+            th { background: #0f172a !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            tr:nth-child(even) td { background: #f8fafc; }
+          </style>
+        </head>
+        <body>
+          <div class="print-card">${card.innerHTML}</div>
+        </body>
+        </html>
+      `);
+      win.document.close();
+      win.focus();
+      setTimeout(() => {
+        win.print();
+      }, 300);
+    }
+
+    function renderPlantao() {
+      const m = computeMetrics(beds);
+      document.getElementById('plantaoDate').textContent = new Date().toLocaleString('pt-BR');
+      document.getElementById('plantaoSummaryBadges').innerHTML = `
+        <span class="px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">Ocupação: ${m.occRateGlobal.toFixed(1)}% (${m.occupiedAll}/${m.totalPhys})</span>
+        <span class="px-2.5 py-1 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">Livres: ${m.freePhys}</span>
+        <span class="px-2.5 py-1 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800">&gt;30d: ${m.alert30} • &gt;15d: ${m.alert15}</span>
+      `;
+      document.getElementById('plantaoTableBody').innerHTML = beds.map(b => {
+        const occ = b.status === 'OCUPADO';
+        const days = occ ? calcDays(b.dih) : '';
+        return `
+          <tr class="${!occ ? 'bg-slate-50/70 dark:bg-slate-800/30 text-slate-400' : ''}">
+            <td class="py-1.5 px-2 font-bold">${b.leito}</td>
+            <td class="py-1.5 px-2">${occ ? `${b.pacienteId} (${b.sexo} • ${b.faixa})` : 'LIVRE'}</td>
+            <td class="py-1.5 px-2">${occ ? b.cid : '—'}</td>
+            <td class="py-1.5 px-2 text-center font-bold ${occ && days > 30 ? 'text-rose-600' : occ && days > 15 ? 'text-amber-600' : ''}">${occ ? days : '—'}</td>
+            <td class="py-1.5 px-2">${occ ? b.fugulin : '—'}</td>
+            <td class="py-1.5 px-2">${occ ? (b.ccih || 'Não') : '—'}</td>
+            <td class="py-1.5 px-2">${occ ? (b.pendencia || '—') : '—'}</td>
+            <td class="py-1.5 px-2">${occ ? (b.crl === 'Sim' ? (b.crlDetalhe || 'Sim') : 'Não') : '—'}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ===================== TAB 5: TMP/CID TABLE =====================
+    function renderTmpCidTable() {
+      document.getElementById('tmpCidTableBody').innerHTML = TMP_CID_REF.map(r => `
+        <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+          <td class="py-2 px-4 font-bold text-blue-700 dark:text-blue-400">${r.cid}</td>
+          <td class="py-2 px-4 font-medium">${r.grupo}</td>
+          <td class="py-2 px-4 text-center font-bold">${r.tmp} dias</td>
+          <td class="py-2 px-4 text-slate-500 dark:text-slate-400">${r.ref}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ===================== MODALS: EDIT / ADMIT =====================
+    function togglePatientFields() {
+      const status = document.getElementById('formStatus').value;
+      document.getElementById('patientFieldsWrapper').style.display = status === 'OCUPADO' ? 'block' : 'none';
+    }
+
+    function openBedModal(bedId = null, isNewExtra = false) {
+      const modal = document.getElementById('bedModal');
+      document.getElementById('formIsNewExtra').value = isNewExtra ? '1' : '0';
+      document.getElementById('formOriginalId').value = bedId || '';
+
+      if (isNewExtra) {
+        document.getElementById('bedModalTitle').innerHTML = `<i data-lucide="plus-circle" class="w-4 h-4 text-blue-400"></i> Novo Leito Extra / Admissão`;
+        document.getElementById('formLeito').value = `LEITO EXTRA ${beds.filter(b => b.tipo === 'Extra').length + 1}`;
+        document.getElementById('formStatus').value = 'OCUPADO';
+        document.getElementById('formTipo').value = 'Extra';
+        document.getElementById('formPacienteId').value = '';
+        document.getElementById('formSexo').value = 'M';
+        document.getElementById('formFaixa').value = '50-59 anos';
+        document.getElementById('formDih').value = TODAY_ISO;
+        document.getElementById('formCid').value = '';
+        document.getElementById('formFugulin').value = 'Mínimos';
+        document.getElementById('formCcih').value = 'Não';
+        document.getElementById('formPendencia').value = '';
+        document.getElementById('formCrl').value = 'Não';
+        document.getElementById('formCrlDetalhe').value = '';
+        document.getElementById('formDpa').value = '';
+        document.getElementById('formCasoSocial').checked = false;
+      } else {
+        const b = beds.find(x => x.id === bedId);
+        if (!b) return;
+        const isAdmit = b.status === 'LIVRE';
+        document.getElementById('bedModalTitle').innerHTML = `<i data-lucide="bed-double" class="w-4 h-4 text-blue-400"></i> ${isAdmit ? 'Admitir Paciente em ' : 'Editar Leito '}${b.leito}`;
+        document.getElementById('formLeito').value = b.leito;
+        document.getElementById('formStatus').value = isAdmit ? 'OCUPADO' : b.status;
+        document.getElementById('formTipo').value = b.tipo;
+        document.getElementById('formPacienteId').value = b.pacienteId || '';
+        document.getElementById('formSexo').value = b.sexo || 'F';
+        document.getElementById('formFaixa').value = b.faixa || '50-59 anos';
+        document.getElementById('formDih').value = b.dih || TODAY_ISO;
+        document.getElementById('formCid').value = b.cid || '';
+        document.getElementById('formFugulin').value = b.fugulin || 'Mínimos';
+        document.getElementById('formCcih').value = b.ccih || 'Não';
+        document.getElementById('formPendencia').value = b.pendencia || '';
+        document.getElementById('formCrl').value = b.crl || 'Não';
+        document.getElementById('formCrlDetalhe').value = b.crlDetalhe || '';
+        document.getElementById('formDpa').value = b.dpa || '';
+        document.getElementById('formCasoSocial').checked = Boolean(b.casoSocial);
+      }
+
+      togglePatientFields();
+      modal.classList.remove('hidden');
+      lucide.createIcons({ nodes: [modal] });
+    }
+
+    function closeBedModal() {
+      document.getElementById('bedModal').classList.add('hidden');
+    }
+
+    function saveBedForm(e) {
+      e.preventDefault();
+      const isNew = document.getElementById('formIsNewExtra').value === '1';
+      const origId = document.getElementById('formOriginalId').value;
+      const status = document.getElementById('formStatus').value;
+
+      const updated = {
+        id: isNew ? `EXTRA-${Date.now()}` : origId,
+        leito: document.getElementById('formLeito').value.trim(),
+        status,
+        tipo: document.getElementById('formTipo').value,
+        pacienteId: status === 'OCUPADO' ? document.getElementById('formPacienteId').value.trim() : '',
+        sexo: status === 'OCUPADO' ? document.getElementById('formSexo').value : '',
+        faixa: status === 'OCUPADO' ? document.getElementById('formFaixa').value : '',
+        dih: status === 'OCUPADO' ? document.getElementById('formDih').value : '',
+        cid: status === 'OCUPADO' ? document.getElementById('formCid').value.trim() : '',
+        fugulin: status === 'OCUPADO' ? document.getElementById('formFugulin').value : 'Mínimos',
+        ccih: status === 'OCUPADO' ? (document.getElementById('formCcih').value.trim() || 'Não') : 'Não',
+        pendencia: status === 'OCUPADO' ? document.getElementById('formPendencia').value.trim() : '',
+        crl: status === 'OCUPADO' ? document.getElementById('formCrl').value : 'Não',
+        crlDetalhe: status === 'OCUPADO' ? document.getElementById('formCrlDetalhe').value.trim() : '',
+        dpa: status === 'OCUPADO' ? document.getElementById('formDpa').value : '',
+        casoSocial: status === 'OCUPADO' ? document.getElementById('formCasoSocial').checked : false
+      };
+
+      if (isNew) {
+        beds.push(updated);
+        if (status === 'OCUPADO') mov24h.adm++;
+      } else {
+        const idx = beds.findIndex(x => x.id === origId);
+        if (idx !== -1) {
+          if (beds[idx].status === 'LIVRE' && status === 'OCUPADO') mov24h.adm++;
+          beds[idx] = updated;
+        }
+      }
+
+      closeBedModal();
+      saveState(true);
+      refreshAll();
+    }
+
+    // ===================== MODAL: TRANSFER =====================
+    function openTransferModal(bedId) {
+      const source = beds.find(b => b.id === bedId);
+      const freeList = beds.filter(b => b.status === 'LIVRE' && b.id !== bedId);
+      if (!source) return;
+      if (freeList.length === 0) {
+        showToast('Não há leitos livres disponíveis para transferência.', 'error');
+        return;
+      }
+      transferSourceId = bedId;
+      document.getElementById('transferInfo').innerHTML = `Transferir paciente <strong>ID ${source.pacienteId || 'S/N'}</strong> do leito <strong>${source.leito}</strong> para:`;
+      document.getElementById('transferTargetBed').innerHTML = freeList.map(f => `<option value="${f.id}">${f.leito} (${f.tipo})</option>`).join('');
+      document.getElementById('transferModal').classList.remove('hidden');
+    }
+
+    function closeTransferModal() {
+      document.getElementById('transferModal').classList.add('hidden');
+      transferSourceId = null;
+    }
+
+    function confirmTransfer() {
+      const targetId = document.getElementById('transferTargetBed').value;
+      const srcIdx = beds.findIndex(b => b.id === transferSourceId);
+      const tgtIdx = beds.findIndex(b => b.id === targetId);
+      if (srcIdx === -1 || tgtIdx === -1) return;
+
+      const src = beds[srcIdx];
+      const tgt = beds[tgtIdx];
+
+      // Move patient data to target bed
+      beds[tgtIdx] = {
+        ...tgt,
+        status: 'OCUPADO',
+        pacienteId: src.pacienteId, sexo: src.sexo, faixa: src.faixa,
+        dih: src.dih, cid: src.cid, fugulin: src.fugulin, ccih: src.ccih,
+        pendencia: src.pendencia, crl: src.crl, crlDetalhe: src.crlDetalhe,
+        dpa: src.dpa, casoSocial: src.casoSocial
+      };
+      // Free source bed
+      beds[srcIdx] = {
+        ...src,
+        status: 'LIVRE',
+        pacienteId: '', sexo: '', faixa: '', dih: '', cid: '',
+        fugulin: 'Mínimos', ccih: 'Não', pendencia: '', crl: 'Não', crlDetalhe: '',
+        dpa: '', casoSocial: false
+      };
+
+      mov24h.transf++;
+      closeTransferModal();
+      saveState(false);
+      refreshAll();
+      showToast(`Paciente transferido para ${tgt.leito}!`, 'success');
+    }
+
+    // ===================== DISCHARGE (ALTA) & CONFIRM MODAL =====================
+    function requestDischarge(bedId) {
+      const b = beds.find(x => x.id === bedId);
+      if (!b) return;
+      openConfirmModal(
+        `Confirmar Alta — ${b.leito}`,
+        `Deseja registrar a ALTA do paciente ID ${b.pacienteId || 'S/N'} e liberar o leito ${b.leito}?`,
+        () => {
+          const idx = beds.findIndex(x => x.id === bedId);
+          if (idx !== -1) {
+            beds[idx] = {
+              ...beds[idx],
+              status: 'LIVRE',
+              pacienteId: '', sexo: '', faixa: '', dih: '', cid: '',
+              fugulin: 'Mínimos', ccih: 'Não', pendencia: '', crl: 'Não', crlDetalhe: '',
+              dpa: '', casoSocial: false
+            };
+            mov24h.altas++;
+            saveState(false);
+            refreshAll();
+            showToast(`Alta registrada e leito ${b.leito} liberado!`, 'success');
+          }
+        }
+      );
+    }
+
+    function openConfirmModal(title, msg, cb) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = msg;
+      confirmCallback = cb;
+      document.getElementById('confirmOkBtn').onclick = () => {
+        const fn = confirmCallback;
+        closeConfirmModal();
+        if (fn) fn();
+      };
+      document.getElementById('confirmModal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirmModal').classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    // ===================== BACKUP / EXPORT / IMPORT =====================
+    function exportBackupJSON() {
+      const payload = { version: '1.0', exportedAt: new Date().toISOString(), mov24h, beds };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup_gestao_leitos_hzsl_${TODAY_ISO}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Backup JSON exportado com sucesso!', 'success');
+    }
+
+    function importBackupJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data.beds)) {
+            beds = data.beds;
+            if (data.mov24h) mov24h = data.mov24h;
+            saveState(false);
+            refreshAll();
+            showToast('Backup JSON restaurado com sucesso!', 'success');
+          } else {
+            showToast('Arquivo JSON inválido.', 'error');
+          }
+        } catch (err) {
+          showToast('Erro ao ler arquivo JSON.', 'error');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function exportCSV() {
+      const headers = ['LEITO','STATUS','TIPO','ID_PACIENTE','SEXO','FAIXA_ETARIA','DIH','DIAS','CID','FUGULIN','CCIH','PENDENCIA','CRL','DETALHE_CRL','CASO_SOCIAL','DPA'];
+      const rows = beds.map(b => [
+        b.leito, b.status, b.tipo, b.pacienteId, b.sexo, b.faixa, b.dih,
+        b.status === 'OCUPADO' ? calcDays(b.dih) : '',
+        `"${(b.cid || '').replace(/"/g, '""')}"`,
+        b.fugulin,
+        `"${(b.ccih || '').replace(/"/g, '""')}"`,
+        `"${(b.pendencia || '').replace(/"/g, '""')}"`,
+        b.crl,
+        `"${(b.crlDetalhe || '').replace(/"/g, '""')}"`,
+        b.casoSocial ? 'Sim' : 'Não',
+        b.dpa
+      ].join(';'));
+      const csv = '\uFEFF' + [headers.join(';'), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `censo_leitos_hzsl_${TODAY_ISO}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Planilha CSV exportada com sucesso!', 'success');
+    }
+
+    // ===================== TOAST NOTIFICATIONS =====================
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const bg = type === 'error' ? 'bg-rose-600' : 'bg-emerald-600';
+      el.className = `${bg} text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2 pointer-events-auto`;
+      el.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4"></i><span>${msg}</span>`;
+      container.appendChild(el);
+      lucide.createIcons({ nodes: [el] });
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 300); }, 3000);
+    }
+
+    // ===================== REFRESH ALL =====================
+    function refreshAll() {
+      updateKPIs();
+      renderBedTable();
+      renderExecutiveDashboard();
+      renderPriorities();
+      renderPlantao();
+      lucide.createIcons();
+    }
+
+    // ===================== BOOTSTRAP =====================
+    window.onload = function () {
+      initTheme();
+      document.getElementById('headerRefDate').textContent = `Censo: ${formatDateBR(TODAY_ISO)}`;
+      loadState();
+      loadSheetsConfig();
+      renderTmpCidTable();
+      refreshAll();
+      // Registro do Service Worker para PWA / PWABuilder
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+    };
+  </script>
+</body>
+</html>

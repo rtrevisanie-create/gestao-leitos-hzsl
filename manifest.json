@@ -1,0 +1,19 @@
+{
+  "name": "Gestão de Leitos HZSL",
+  "short_name": "Leitos HZSL",
+  "description": "Painel NIR de Gestão de Leitos e Pacientes — HZSL",
+  "start_url": "./gestao_leitos_hzsl.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#1e3a8a",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/4320/4320371.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
