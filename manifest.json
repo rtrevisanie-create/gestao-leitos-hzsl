@@ -2,7 +2,7 @@
   "name": "Gestão de Leitos HZSL",
   "short_name": "Leitos HZSL",
   "description": "Painel NIR de Gestão de Leitos e Pacientes — HZSL",
-  "start_url": "./gestao_leitos_hzsl.html",
+  "start_url": "./index.html",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#0f172a",
